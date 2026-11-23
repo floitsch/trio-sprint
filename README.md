@@ -24,6 +24,11 @@ Leaving the app does not pause the stopwatch.
   or when you choose **Stop**. Normal countdowns, history, score syncing and
   first-attempt rules still apply; a timed-out attempt is kept for difficult-board
   practice, and an interrupted attempt is excluded.
+- **Daily challenge:** everyone gets the same five-set seed from midnight UTC.
+  Open **Daily challenge** to play, see today's times, or choose an earlier date
+  on the leaderboard. Your first attempt counts; replays are practice. Daily
+  scores are separate from the regular sprint leaderboard and personal best.
+  **Yes / No scores** are available directly from **High scores**.
 - **Timed runs:** choose **1 min** or **3 min** on the start screen to find as
   many sets as you can before time runs out. Boards keep evolving the same way.
   Results include a colored time bar. Tap it for each set’s solving time and

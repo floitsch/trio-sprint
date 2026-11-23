@@ -3,11 +3,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:trio_sprint/data.dart';
+import 'package:trio_sprint/daily.dart';
 import 'package:trio_sprint/game.dart';
 import 'package:trio_sprint/leaderboard.dart';
 
 class LeaderboardApi extends OnlineApi {
   final queries = <Map<String, String>>[];
+  final quizQueries = <Map<String, String>>[];
   var totalRequests = 0;
   var failTotals = false;
   List<Map<String, dynamic>> totals = [
@@ -20,6 +22,10 @@ class LeaderboardApi extends OnlineApi {
     Map<String, dynamic>? body,
     Map<String, String>? query,
   }) async {
+    if (path == '/quiz-scores') {
+      quizQueries.add(query!);
+      return {'scores': []};
+    }
     if (path == '/scores/total-sets') {
       totalRequests++;
       if (failTotals) throw Exception('Offline');
@@ -45,6 +51,52 @@ class LeaderboardApi extends OnlineApi {
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  testWidgets(
+    'daily and recognition scores are reachable from normal high scores',
+    (tester) async {
+      final api = LeaderboardApi();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: LeaderboardScreen(
+            player: null,
+            mode: RunMode.oneMinute,
+            api: api,
+            quizSeconds: 60,
+          ),
+        ),
+      );
+      await tester.tap(find.text('Yes / No scores'));
+      await tester.pumpAndSettle();
+      expect(find.text('Yes / No high scores'), findsOneWidget);
+      expect(api.quizQueries.single['seconds'], '60');
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Daily challenge'));
+      await tester.pumpAndSettle();
+      expect(api.queries.last['seed'], todayDailySeed());
+      expect(api.queries.last['mode'], 's2');
+      expect(find.text('Play today’s challenge'), findsOneWidget);
+    },
+  );
+
+  testWidgets('an archived daily leaderboard can return to today', (
+    tester,
+  ) async {
+    final api = LeaderboardApi();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LeaderboardScreen(player: null, seed: 'd1-20240229', api: api),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('2024-02-29 UTC'), findsOneWidget);
+    expect(api.queries.last['seed'], 'd1-20240229');
+    await tester.tap(find.text('Back to today'));
+    await tester.pumpAndSettle();
+    expect(api.queries.last['seed'], todayDailySeed());
+    expect(find.text('Play today’s challenge'), findsOneWidget);
+  });
 
   testWidgets(
     'total sets ranks players without run controls and refreshes independently',

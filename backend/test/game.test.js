@@ -28,7 +28,7 @@ test('scores require solutions to all five actual boards', () => {
   assert.equal(validateScore({...score, solutions: score.solutions.map(() => [0, 0, 0])}), false);
 });
 
-test('s2 golden runs match every board, including different paths and tap order', async () => {
+test('sprint and daily golden runs match every board, including different paths and tap order', async () => {
   const {SeededRun} = await import('../src/game.js');
   const fixtures = JSON.parse(readFileSync(new URL('../../test/run_fixtures.json', import.meta.url)));
   for (const fixture of fixtures) {

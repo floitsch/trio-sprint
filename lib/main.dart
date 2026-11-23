@@ -20,6 +20,7 @@ import 'practice.dart';
 import 'run_history.dart';
 import 'run_timeline.dart';
 import 'set_quiz.dart';
+import 'daily.dart';
 import 'quiz_leaderboard.dart';
 import 'quiz_seed.dart';
 import 'run_session.dart';
@@ -333,24 +334,16 @@ class _GameScreenState extends State<GameScreen> {
   }
 
   Future<void> openLeaderboard({String? seed}) async {
-    if (quizMode && seed == null) {
-      await Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => QuizLeaderboardScreen(
-            player: player,
-            seconds: quizSeconds,
-            difficult: quizDifficult,
-          ),
-        ),
-      );
-      return;
-    }
     final chosen = await Navigator.push<String>(
       context,
       MaterialPageRoute(
-        builder: (_) =>
-            LeaderboardScreen(player: player, seed: seed, mode: mode),
+        builder: (_) => LeaderboardScreen(
+          player: player,
+          seed: seed,
+          mode: mode,
+          quizSeconds: quizSeconds,
+          quizDifficult: quizDifficult,
+        ),
       ),
     );
     if (chosen != null && mounted) await start(seed: chosen);
@@ -438,6 +431,8 @@ class _GameScreenState extends State<GameScreen> {
 
   String feedback = 'Find a set. Find your rhythm.';
 
+  bool get dailyRun => dailySeedDay(game.seed) != null;
+
   Future<void> start({String? seed}) async {
     if (starting || submitting) return;
     starting = true;
@@ -450,12 +445,22 @@ class _GameScreenState extends State<GameScreen> {
     await loading;
     if (!mounted || generation != runGeneration) return;
     final chosenSeed = seed ?? pendingSeed ?? newSeed(mode);
+    final today = todayDailySeed();
+    final daily = dailySeedDay(chosenSeed) != null;
+    if (daily && chosenSeed.compareTo(today) > 0) {
+      setState(() {
+        starting = false;
+        pendingSeed = null;
+      });
+      message('This daily challenge has not opened yet.');
+      return;
+    }
     // A seed generated right here cannot have been run anywhere else. Others
     // (typed, linked or from the high scores) might have been, so ask, unless
     // this device already knows it is a replay.
     final generatedHere = seed == null && pendingSeed == null;
-    var firstTime = generatedHere;
-    if (!firstTime && player != null) {
+    var firstTime = daily ? chosenSeed == today : generatedHere;
+    if (!daily && !firstTime && player != null) {
       var known = false;
       try {
         known = await player!.hasAttempted(chosenSeed);
@@ -498,8 +503,8 @@ class _GameScreenState extends State<GameScreen> {
     setState(() {
       game = SetGame(seed: chosenSeed);
       runId = randomId();
-      mode = game.mode;
-      final previousBest = player?.bestForSeed(chosenSeed);
+      if (!daily) mode = game.mode;
+      final previousBest = daily ? null : player?.bestForSeed(chosenSeed);
       best = previousBest == null ? null : Duration(milliseconds: previousBest);
       timedBest = mode.timed ? player?.timedBest(mode) : null;
       chaseTarget =
@@ -603,9 +608,10 @@ class _GameScreenState extends State<GameScreen> {
           HapticFeedback.selectionClick();
         case PickResult.finished:
           rememberRun(completed: true);
-          newBest = eligible && (best == null || watch.elapsed < best!);
+          newBest =
+              !dailyRun && eligible && (best == null || watch.elapsed < best!);
           if (newBest) best = watch.elapsed;
-          if (eligible) {
+          if (eligible && !dailyRun) {
             player?.saveBest(watch.elapsedMilliseconds, seed: game.seed!);
           }
           final again = chaseTarget != null && !newBest;
@@ -785,11 +791,12 @@ class _GameScreenState extends State<GameScreen> {
                               chaseTarget == null ? 'Abandon' : 'Stop',
                             ),
                           ),
-                          IconButton(
-                            tooltip: 'Restart run',
-                            onPressed: start,
-                            icon: const Icon(Icons.refresh_rounded),
-                          ),
+                          if (!dailyRun)
+                            IconButton(
+                              tooltip: 'Restart run',
+                              onPressed: start,
+                              icon: const Icon(Icons.refresh_rounded),
+                            ),
                         ] else
                           resultControl(
                             IconButton(
@@ -1016,6 +1023,10 @@ class _GameScreenState extends State<GameScreen> {
             child: const Text('Share a seed'),
           ),
         TextButton(
+          onPressed: () => openLeaderboard(seed: todayDailySeed()),
+          child: const Text('Daily challenge'),
+        ),
+        TextButton(
           onPressed: openLeaderboard,
           child: const Text('High scores'),
         ),
@@ -1109,6 +1120,8 @@ class _GameScreenState extends State<GameScreen> {
           Text(
             game.mode.timed
                 ? '${game.mode.label}. Every set counts.'
+                : dailyRun
+                ? 'Daily challenge · Five sets'
                 : chaseTarget != null
                 ? 'Beat ${formatTime(chaseTarget!)}. You’ve got this.'
                 : 'Five sets. You’ve got this.',
@@ -1304,9 +1317,13 @@ class _GameScreenState extends State<GameScreen> {
                 textStyle: Theme.of(context).textTheme.labelLarge
                     ?.copyWith(fontSize: 16, fontWeight: FontWeight.w700),
               ),
-              onPressed: submitting ? null : start,
+              onPressed: submitting
+                  ? null
+                  : dailyRun
+                  ? () => start(seed: game.seed)
+                  : start,
               icon: const Icon(Icons.refresh_rounded),
-              label: const Text('Play again'),
+              label: Text(dailyRun ? 'Replay daily (practice)' : 'Play again'),
             ),
             TextButton(
               style: TextButton.styleFrom(
@@ -1372,6 +1389,8 @@ class _GameScreenState extends State<GameScreen> {
     Text(
       !eligible
           ? 'Practice run'
+          : dailyRun
+          ? 'Daily challenge'
           : newBest
           ? 'Your best run.'
           : !game.mode.timed
@@ -1488,13 +1507,14 @@ class _GameScreenState extends State<GameScreen> {
               onPressed: () => copySeed(game.seed!),
               child: const Text('Share seed'),
             ),
-            TextButton(
-              onPressed: submitting ? null : () => start(seed: game.seed),
-              child: const Text('Replay seed (practice)'),
-            ),
+            if (!dailyRun)
+              TextButton(
+                onPressed: submitting ? null : () => start(seed: game.seed),
+                child: const Text('Replay seed (practice)'),
+              ),
             TextButton(
               onPressed: () => openLeaderboard(seed: game.seed),
-              child: const Text('Seed high scores'),
+              child: Text(dailyRun ? 'Daily high scores' : 'Seed high scores'),
             ),
           ],
         ),

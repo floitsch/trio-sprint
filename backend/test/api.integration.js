@@ -73,6 +73,26 @@ test('timed scores rank by sets, then by the last set, separately per mode', asy
   assert.equal((await fetch(base + '/scores?mode=2m')).status, 400);
 });
 
+test('daily scores stay on their date leaderboard and cannot replace the first score', async () => {
+  const id = player();
+  const dayOne = score(id, 'd1-20240229', 4430);
+  const dayTwo = score(id, 'd1-20240301', 5100);
+  assert.equal((await post('/scores', dayOne)).status, 200);
+  assert.equal((await post('/scores', dayOne)).status, 200);
+  assert.equal((await post('/scores', {...dayOne, milliseconds: 1})).status, 409);
+  assert.equal((await post('/scores', dayTwo)).status, 200);
+  assert.equal((await post('/scores', {...dayOne, seed: 'd1-20250229'})).status, 400);
+  assert.equal((await post('/scores', score(id, 'd1-99990101'))).status, 400);
+  for (const expected of [dayOne, dayTwo]) {
+    const result = await (await fetch(base + '/scores?seed=' + expected.seed)).json();
+    assert.equal(result.scores.length, 1);
+    assert.equal(result.scores[0].seed, expected.seed);
+    assert.equal(result.scores[0].milliseconds, expected.milliseconds);
+  }
+  const sprints = await (await fetch(base + '/scores?mode=s2&unique=false')).json();
+  assert.ok(sprints.scores.every(row => row.seed.startsWith('s2-')));
+});
+
 class Client {
   constructor(room, id, name) {
     this.messages = [];

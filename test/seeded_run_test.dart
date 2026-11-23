@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 import 'package:trio_sprint/card_view.dart';
+import 'package:trio_sprint/daily.dart';
 import 'package:trio_sprint/data.dart';
 import 'package:trio_sprint/game.dart';
 import 'package:trio_sprint/main.dart';
@@ -24,6 +25,43 @@ class FailingAttemptStore extends InMemorySharedPreferencesStore {
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  testWidgets(
+    'daily runs enter only the daily board and replays are practice',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({'best-s2': 99000, 'mode': '1m'});
+      await tester.pumpWidget(const TrioSprintApp());
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Daily challenge'));
+      await tester.tap(find.text('Daily challenge'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Play today’s challenge'));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 2));
+      final seed = todayDailySeed();
+      expect(find.text('First attempt · $seed'), findsOneWidget);
+      expect(find.byTooltip('Restart run'), findsNothing);
+      for (var round = 0; round < 5; round++) {
+        final cards = tester
+            .widgetList<CardView>(find.byType(CardView))
+            .map((v) => v.card)
+            .toList();
+        for (final card in findSet(cards)!) {
+          await tester.tap(find.byKey(ValueKey('card-${card.id}')));
+          await tester.pump();
+        }
+      }
+      final player = await PlayerData.load();
+      expect(player.savedScore(seed), isNotNull);
+      expect(player.best, 99000);
+      expect(player.mode, RunMode.oneMinute);
+      await tester.tap(find.text('Replay daily (practice)'));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.text('Practice replay · $seed'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 
   testWidgets(
     'failed attempt storage is not labeled a replay and can recover',
@@ -71,7 +109,7 @@ void main() {
     },
   );
 
-  test('s2 entire runs match server fixtures and ignore tap order', () {
+  test('sprint and daily runs match server fixtures and ignore tap order', () {
     final fixtures =
         jsonDecode(File('test/run_fixtures.json').readAsStringSync()) as List;
     for (final fixture in fixtures) {

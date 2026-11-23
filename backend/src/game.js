@@ -11,12 +11,23 @@ export function findSet(board) {
         if (isSet([board[a], board[b], board[c]])) return [board[a], board[b], board[c]];
   return null;
 }
-export function validSeed(seed) { return typeof seed === 'string' && /^(s[12]|[13]m)-[0-9a-f]{8}$/.test(seed); }
+export function dailySeedDay(seed) {
+  if (typeof seed !== 'string' || !/^d1-[0-9]{8}$/.test(seed) || seed.slice(3, 7) === '0000') return null;
+  const day = seed.slice(3, 7) + '-' + seed.slice(7, 9) + '-' + seed.slice(9);
+  const date = new Date(day + 'T00:00:00Z');
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === day ? day : null;
+}
+export function validSeed(seed) {
+  return typeof seed === 'string' &&
+    (/^(s[12]|[13]m)-[0-9a-f]{8}$/.test(seed) || dailySeedDay(seed) !== null);
+}
 // Timed seeds count sets until their limit. Keep in sync with RunMode in lib/game.dart.
 const limits = {'1m': 60000, '3m': 180000};
 export function timeLimit(seed) { return limits[seed.slice(0, 2)] ?? null; }
 // Timed seeds deal like s2 from a different starting state; see seedState in lib/game.dart.
 function seedState(seed) {
+  // The daily version mixes the calendar date into its own starting state.
+  if (seed.startsWith('d1-')) return (Number(seed.slice(3)) ^ 0xd135a74f) >>> 0;
   const digits = parseInt(seed.slice(3), 16);
   const salt = {'1m': 0x9e3779b9, '3m': 0x7f4a7c15}[seed.slice(0, 2)] ?? 0;
   return (digits ^ salt) >>> 0;
@@ -49,6 +60,8 @@ export function validateScore(body) {
       body.milliseconds > (timeLimit(body.seed) ?? 86400000) ||
       !Number.isInteger(body.mistakes) || body.mistakes < 0 || body.mistakes > 100000 ||
       !Array.isArray(body.solutions)) return false;
+  const day = dailySeedDay(body.seed);
+  if (day && day > new Date().toISOString().slice(0, 10)) return false;
   const sets = body.solutions.length;
   if (timeLimit(body.seed) ? sets < 1 || sets > 500 : sets !== 5) return false;
   const run = new SeededRun(body.seed);

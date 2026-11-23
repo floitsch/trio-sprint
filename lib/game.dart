@@ -1,5 +1,7 @@
 import 'dart:math';
 
+import 'daily.dart';
+
 /// The 81 unique combinations of four attributes with three values each.
 class SetCard {
   const SetCard(this.id);
@@ -67,6 +69,10 @@ enum RunMode {
 /// Timed seeds deal like s2 seeds, but from a different starting state, so the
 /// same digits in another mode reveal nothing about the boards.
 int seedState(String seed) {
+  if (seed.startsWith('d1-')) {
+    // Daily seeds use the calendar date and their own fixed starting state.
+    return int.parse(seed.substring(3)) ^ 0xd135a74f;
+  }
   final digits = int.parse(seed.substring(3), radix: 16);
   return switch (RunMode.of(seed)) {
     RunMode.sprint => digits,
@@ -244,7 +250,10 @@ String? normalizeSeed(String value) {
   final trimmed = value.trim();
   final uri = Uri.tryParse(trimmed);
   final seed = (uri?.queryParameters['seed'] ?? trimmed).toLowerCase();
-  return RegExp(r'^(s[12]|[13]m)-[0-9a-f]{8}$').hasMatch(seed) ? seed : null;
+  return RegExp(r'^(s[12]|[13]m)-[0-9a-f]{8}$').hasMatch(seed) ||
+          dailySeedDay(seed) != null
+      ? seed
+      : null;
 }
 
 String newSeed([RunMode mode = RunMode.sprint]) =>

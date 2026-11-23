@@ -18,7 +18,7 @@ export function validAttempts(body) {
         !Number.isSafeInteger(b.mistakes) || b.mistakes < 0 ||
         typeof b.assisted !== 'boolean' ||
         !['solved', 'timedOut', 'restarted', 'interrupted', 'skipped'].includes(b.outcome) ||
-        !['s1', 's2', '1m', '3m', 'race', 'training', 'review', 'replay'].includes(b.source) ||
+        !['s1', 's2', 'd1', '1m', '3m', 'race', 'training', 'review', 'replay'].includes(b.source) ||
         (b.seed != null && !validSeed(b.seed)) ||
         (b.recordedAt != null && (!Number.isSafeInteger(b.recordedAt) || b.recordedAt < 0)) ||
         !Array.isArray(b.solutionCards)) return false;

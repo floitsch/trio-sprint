@@ -98,7 +98,7 @@ List<RunRecord> restoreRunHistory(
 
   for (final board in attempts) {
     if (board.seed == null ||
-        !{'s1', 's2', '1m', '3m', 'replay'}.contains(board.source) ||
+        !{'s1', 's2', 'd1', '1m', '3m', 'replay'}.contains(board.source) ||
         savedIds.contains(board.runId)) {
       flush();
       continue;

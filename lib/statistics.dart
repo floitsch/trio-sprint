@@ -284,6 +284,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
 String sourceLabel(String source) => switch (source) {
   's2' => 'Five-set sprint',
   's1' => 'Legacy sprint',
+  'd1' => 'Daily challenge',
   '1m' => '1 minute',
   '3m' => '3 minutes',
   'race' => 'Race',
