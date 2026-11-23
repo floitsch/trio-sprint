@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
@@ -41,6 +42,17 @@ void main() {
       final seed = todayDailySeed();
       expect(find.text('First attempt · $seed'), findsOneWidget);
       expect(find.byTooltip('Restart run'), findsNothing);
+      final opening = tester
+          .widgetList<CardView>(find.byType(CardView))
+          .map((view) => view.card)
+          .toList();
+      final third = opening
+          .skip(2)
+          .firstWhere((card) => !isSet([opening[0], opening[1], card]));
+      for (final card in [opening[0], opening[1], third]) {
+        await tester.tap(find.byKey(ValueKey('card-${card.id}')));
+        await tester.pump();
+      }
       for (var round = 0; round < 5; round++) {
         final cards = tester
             .widgetList<CardView>(find.byType(CardView))
@@ -55,6 +67,32 @@ void main() {
       expect(player.savedScore(seed), isNotNull);
       expect(player.best, 99000);
       expect(player.mode, RunMode.oneMinute);
+      String? copied;
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String;
+        }
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      await tester.ensureVisible(find.text('Share result'));
+      await tester.tap(find.text('Share result'));
+      await tester.pump();
+      final lines = copied!.split('\n');
+      final time = tester
+          .widget<Text>(find.byKey(const ValueKey('result-time')))
+          .data;
+      expect(lines, [
+        '📅 Trio Sprint Daily · ${dayLabel(dailySeedDay(seed)!)}',
+        '⏱️ $time s · 1 mistake',
+        '🟨🟩🟩🟩🟩',
+        '🟨 Solved after a mistake',
+        '',
+        shareLink('seed', seed),
+      ]);
       await tester.tap(find.text('Replay daily (practice)'));
       await tester.pumpAndSettle();
       await tester.pump(const Duration(seconds: 2));

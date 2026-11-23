@@ -297,6 +297,50 @@ class _GameScreenState extends State<GameScreen> {
 
   Future<void> copySeed(String seed) => copyRunSeedLink(context, seed);
 
+  Future<void> shareResult() async {
+    final seed = game.seed!;
+    final day = dailySeedDay(seed);
+    final title = day == null
+        ? '🃏 Trio Sprint · ${game.mode.label}'
+        : '📅 Trio Sprint Daily · ${dayLabel(day)}';
+    final elapsed = watch.elapsed;
+    final time = '${formatTime(elapsed)}${elapsed.inMinutes == 0 ? ' s' : ''}';
+    final mistakes =
+        '${game.mistakes} ${game.mistakes == 1 ? 'mistake' : 'mistakes'}';
+    final scorecard = [
+      '$title${eligible ? '' : ' · Practice'}',
+      if (game.mode.timed) ...[
+        '🎯 ${setCount(game.streak)} · $mistakes',
+        if (game.streak > 0) '⏱️ Last set at ${formatTime(lastSet)}',
+      ] else ...[
+        '⏱️ $time · $mistakes',
+        runBoards.map((board) => board.mistakes == 0 ? '🟩' : '🟨').join(),
+        if (game.mistakes > 0) '🟨 Solved after a mistake',
+      ],
+      '',
+      shareLink('seed', seed),
+    ].join('\n');
+    try {
+      await Clipboard.setData(ClipboardData(text: scorecard));
+      if (mounted) message('Result copied. Paste it anywhere to share.');
+    } catch (_) {
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Share result'),
+          content: SelectableText(scorecard),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Done'),
+            ),
+          ],
+        ),
+      );
+    }
+  }
+
   Future<void> enterSeed() async {
     final result = await enterRunSeed(context, initial: pendingSeed ?? '');
     if (!mounted || result == null) return;
@@ -581,6 +625,7 @@ class _GameScreenState extends State<GameScreen> {
         runBoards.add(
           PracticeBoard(
             cards: game.board.map((card) => card.id).toList(),
+            mistakes: boardMistakes,
             solutionCards: attempt,
           ),
         );
@@ -1430,7 +1475,13 @@ class _GameScreenState extends State<GameScreen> {
       ),
     ),
     const SizedBox(height: 4),
-    Text('Seed: ${game.seed}'),
+    Tooltip(
+      message: 'Copy seed link',
+      child: InkWell(
+        onTap: resultsInputLocked ? null : () => copySeed(game.seed!),
+        child: Text('Seed: ${game.seed}'),
+      ),
+    ),
     Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Text(
@@ -1504,8 +1555,8 @@ class _GameScreenState extends State<GameScreen> {
           alignment: WrapAlignment.center,
           children: [
             TextButton(
-              onPressed: () => copySeed(game.seed!),
-              child: const Text('Share seed'),
+              onPressed: shareResult,
+              child: const Text('Share result'),
             ),
             if (!dailyRun)
               TextButton(
