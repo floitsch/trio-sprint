@@ -12,6 +12,8 @@ import 'package:trio_sprint/data.dart';
 import 'package:trio_sprint/game.dart';
 import 'package:trio_sprint/main.dart';
 
+import 'support/controlled_stopwatch.dart';
+
 class FailingAttemptStore extends InMemorySharedPreferencesStore {
   FailingAttemptStore() : super.withData({'flutter.player': 'test-player'});
 
@@ -33,14 +35,31 @@ void main() {
       SharedPreferences.setMockInitialValues({'best-s2': 99000, 'mode': '1m'});
       await tester.pumpWidget(const TrioSprintApp());
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Daily challenge'));
-      await tester.tap(find.text('Daily challenge'));
+      expect(
+        find.text('Today’s daily challenge').hitTestable(),
+        findsOneWidget,
+      );
+      final watch = ControlledStopwatch();
+      final seed = todayDailySeed();
+      final day = dayLabel(dailySeedDay(seed)!);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: GameScreen(
+            stopwatch: watch,
+            launchUri: Uri.parse(shareLink('seed', seed)),
+          ),
+        ),
+      );
       await tester.pumpAndSettle();
+      expect(find.text('Daily challenge'), findsOneWidget);
+      expect(find.text('$day UTC · Five sets'), findsOneWidget);
       await tester.tap(find.text('Play today’s challenge'));
       await tester.pumpAndSettle();
       await tester.pump(const Duration(seconds: 2));
-      final seed = todayDailySeed();
-      expect(find.text('First attempt · $seed'), findsOneWidget);
+      expect(
+        find.text('Daily challenge · $day · First attempt'),
+        findsOneWidget,
+      );
       expect(find.byTooltip('Restart run'), findsNothing);
       final opening = tester
           .widgetList<CardView>(find.byType(CardView))
@@ -53,7 +72,8 @@ void main() {
         await tester.tap(find.byKey(ValueKey('card-${card.id}')));
         await tester.pump();
       }
-      for (var round = 0; round < 5; round++) {
+      for (final split in [2, 4, 6, 4, 4]) {
+        watch.value += Duration(seconds: split);
         final cards = tester
             .widgetList<CardView>(find.byType(CardView))
             .map((v) => v.card)
@@ -82,24 +102,57 @@ void main() {
       await tester.tap(find.text('Share result'));
       await tester.pump();
       final lines = copied!.split('\n');
-      final time = tester
-          .widget<Text>(find.byKey(const ValueKey('result-time')))
-          .data;
       expect(lines, [
-        '📅 Trio Sprint Daily · ${dayLabel(dailySeedDay(seed)!)}',
-        '⏱️ $time s · 1 mistake',
-        '🟨🟩🟩🟩🟩',
-        '🟨 Solved after a mistake',
+        '📅 Trio Sprint Daily · $day',
+        '⏱️ 20.00 s · 1 mistake',
+        '🟩🟨🟥🟨🟨',
+        '🟩 Fast · 🟨 Medium · 🟥 Slow (relative to this run)',
         '',
         shareLink('seed', seed),
       ]);
       await tester.tap(find.text('Replay daily (practice)'));
       await tester.pumpAndSettle();
       await tester.pump(const Duration(seconds: 2));
-      expect(find.text('Practice replay · $seed'), findsOneWidget);
+      expect(
+        find.text('Daily challenge · $day · Practice replay'),
+        findsOneWidget,
+      );
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const TrioSprintApp());
+      await tester.pumpAndSettle();
+      expect(find.text('Today’s daily challenge'), findsNothing);
+      expect(find.text('Daily challenge'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     },
   );
+
+  testWidgets('an archived daily link opens its own date as practice', (
+    tester,
+  ) async {
+    const seed = 'd1-20240229';
+    await tester.pumpWidget(
+      MaterialApp(
+        home: GameScreen(launchUri: Uri.parse(shareLink('seed', seed))),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Daily challenge'), findsOneWidget);
+    expect(find.text('2024-02-29 UTC · Five sets'), findsOneWidget);
+    expect(find.text('Play today’s challenge'), findsNothing);
+    await tester.tap(find.text('Play as practice'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 2));
+    expect(
+      find.text('Daily challenge · 2024-02-29 · Practice replay'),
+      findsOneWidget,
+    );
+    final cards = tester.widgetList<CardView>(find.byType(CardView));
+    expect(
+      cards.map((view) => view.card.id),
+      SetGame(seed: seed).board.map((card) => card.id),
+    );
+    await tester.pumpWidget(const SizedBox());
+  });
 
   testWidgets(
     'failed attempt storage is not labeled a replay and can recover',

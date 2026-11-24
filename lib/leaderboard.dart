@@ -99,6 +99,17 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
 
   DateTime? get dailyDay => dailySeedDay(seed);
 
+  double dailyDrag = 0;
+
+  void moveDailyDay(int offset) {
+    final day = dailyDay;
+    if (day == null) return;
+    final next = day.add(Duration(days: offset));
+    if (next.year < 1 || next.isAfter(DateTime.now().toUtc())) return;
+    seed = dailySeed(next);
+    refresh();
+  }
+
   Future<void> chooseDailyDay(DateTime initial) async {
     final now = DateTime.now().toUtc();
     final selected = await showDatePicker(
@@ -190,6 +201,24 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
     }
   }
 
+  Widget centeredScoreBody({required Widget child}) => Center(
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onHorizontalDragStart: dailyDay == null ? null : (_) => dailyDrag = 0,
+      onHorizontalDragUpdate: dailyDay == null
+          ? null
+          : (details) => dailyDrag += details.delta.dx,
+      onHorizontalDragEnd: dailyDay == null
+          ? null
+          : (_) {
+              if (dailyDrag.abs() >= 40) {
+                moveDailyDay(dailyDrag < 0 ? -1 : 1);
+              }
+            },
+      child: child,
+    ),
+  );
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
@@ -216,7 +245,7 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
         ),
       ],
     ),
-    body: Center(
+    body: centeredScoreBody(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 760),
         child: LayoutBuilder(
@@ -316,6 +345,13 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                           alignment: WrapAlignment.center,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
+                            IconButton(
+                              tooltip: 'Previous day',
+                              onPressed: day == DateTime.utc(1)
+                                  ? null
+                                  : () => moveDailyDay(-1),
+                              icon: const Icon(Icons.chevron_left),
+                            ),
                             TextButton.icon(
                               onPressed: () => chooseDailyDay(day),
                               icon: const Icon(
@@ -323,6 +359,13 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                                 size: 18,
                               ),
                               label: Text('${dayLabel(day)} UTC'),
+                            ),
+                            IconButton(
+                              tooltip: 'Next day',
+                              onPressed: seed == todayDailySeed()
+                                  ? null
+                                  : () => moveDailyDay(1),
+                              icon: const Icon(Icons.chevron_right),
                             ),
                             TextButton(
                               onPressed: () {

@@ -63,8 +63,9 @@ class TrioSprintApp extends StatelessWidget {
 }
 
 class GameScreen extends StatefulWidget {
-  const GameScreen({super.key, this.stopwatch});
+  const GameScreen({super.key, this.stopwatch, this.launchUri});
   final Stopwatch? stopwatch;
+  final Uri? launchUri;
 
   @override
   State<GameScreen> createState() => _GameScreenState();
@@ -74,7 +75,10 @@ class _GameScreenState extends State<GameScreen> {
   SetGame game = SetGame();
   PlayerData? player;
   late final Future<void> loading;
+  Map<String, String> get launchParameters =>
+      (widget.launchUri ?? Uri.base).queryParameters;
   String? pendingSeed;
+  String? completedDailySeed;
   bool starting = false;
   int runGeneration = 0;
   bool eligible = false;
@@ -225,7 +229,7 @@ class _GameScreenState extends State<GameScreen> {
     super.initState();
     session.addListener(syncChanged);
     submission.addListener(syncChanged);
-    pendingSeed = normalizeSeed(Uri.base.queryParameters['seed'] ?? '');
+    pendingSeed = normalizeSeed(launchParameters['seed'] ?? '');
     if (pendingSeed != null) mode = RunMode.of(pendingSeed!);
     loading = loadPlayer();
     onUpdateReady(() {
@@ -237,20 +241,26 @@ class _GameScreenState extends State<GameScreen> {
     try {
       final loaded = await PlayerData.load();
       if (!mounted) return;
+      final today = todayDailySeed();
       setState(() {
         player = loaded;
+        if (loaded.runHistory.any(
+          (run) => run.seed == today && run.completed,
+        )) {
+          completedDailySeed = today;
+        }
         if (loaded.best != null) best = Duration(milliseconds: loaded.best!);
-        if (pendingSeed == null) mode = loaded.mode;
+        if (pendingSeed == null || dailySeedDay(pendingSeed) != null) {
+          mode = loaded.mode;
+        }
       });
       syncService = SyncService(loaded)
         ..addListener(syncChanged)
         ..start();
-      final link = normalizeDeviceCode(Uri.base.queryParameters['link'] ?? '');
-      final room = Uri.base.queryParameters['room'];
+      final link = normalizeDeviceCode(launchParameters['link'] ?? '');
+      final room = launchParameters['room'];
       final quiz = QuizSeed.parse(
-        Uri.base.queryParameters['quiz'] ??
-            Uri.base.queryParameters['seed'] ??
-            '',
+        launchParameters['quiz'] ?? launchParameters['seed'] ?? '',
       );
       if (link != null) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -297,6 +307,16 @@ class _GameScreenState extends State<GameScreen> {
 
   Future<void> copySeed(String seed) => copyRunSeedLink(context, seed);
 
+  String get paceSquares {
+    final total = setTimes.fold(0, (sum, time) => sum + time.inMicroseconds);
+    final average = total / setTimes.length;
+    return setTimes.map((split) {
+      if (split.inMicroseconds < average * .8) return '🟩';
+      if (split.inMicroseconds > average * 1.2) return '🟥';
+      return '🟨';
+    }).join();
+  }
+
   Future<void> shareResult() async {
     final seed = game.seed!;
     final day = dailySeedDay(seed);
@@ -314,8 +334,8 @@ class _GameScreenState extends State<GameScreen> {
         if (game.streak > 0) '⏱️ Last set at ${formatTime(lastSet)}',
       ] else ...[
         '⏱️ $time · $mistakes',
-        runBoards.map((board) => board.mistakes == 0 ? '🟩' : '🟨').join(),
-        if (game.mistakes > 0) '🟨 Solved after a mistake',
+        paceSquares,
+        '🟩 Fast · 🟨 Medium · 🟥 Slow (relative to this run)',
       ],
       '',
       shareLink('seed', seed),
@@ -625,7 +645,6 @@ class _GameScreenState extends State<GameScreen> {
         runBoards.add(
           PracticeBoard(
             cards: game.board.map((card) => card.id).toList(),
-            mistakes: boardMistakes,
             solutionCards: attempt,
           ),
         );
@@ -653,6 +672,7 @@ class _GameScreenState extends State<GameScreen> {
           HapticFeedback.selectionClick();
         case PickResult.finished:
           rememberRun(completed: true);
+          if (game.seed == todayDailySeed()) completedDailySeed = game.seed;
           newBest =
               !dailyRun && eligible && (best == null || watch.elapsed < best!);
           if (newBest) best = watch.elapsed;
@@ -855,7 +875,10 @@ class _GameScreenState extends State<GameScreen> {
                   ),
                   Expanded(
                     child: switch (phase) {
-                      RunPhase.ready => landing(),
+                      RunPhase.ready => switch (dailySeedDay(pendingSeed)) {
+                        final day? => dailyLanding(day),
+                        null => landing(),
+                      },
                       RunPhase.countdown => countdownView(),
                       RunPhase.playing => playing(),
                       RunPhase.finished => results(),
@@ -882,29 +905,74 @@ class _GameScreenState extends State<GameScreen> {
     ),
   );
 
+  Widget dailyLanding(DateTime day) {
+    final seed = dailySeed(day);
+    final today = todayDailySeed();
+    final isToday = seed == today;
+    final isFuture = seed.compareTo(today) > 0;
+    return centeredPage([
+      if (updateReady) updateNotice(),
+      Text('Daily challenge', style: Theme.of(context).textTheme.headlineLarge),
+      const SizedBox(height: 8),
+      Text('${dayLabel(day)} UTC · Five sets'),
+      const SizedBox(height: 16),
+      Text(
+        isFuture
+            ? 'This challenge has not opened yet.'
+            : isToday
+            ? 'Everyone plays the same seed. Your first attempt counts.'
+            : 'This challenge has ended. You can still play it as practice.',
+        textAlign: TextAlign.center,
+      ),
+      const SizedBox(height: 16),
+      if (!isFuture)
+        FilledButton(
+          onPressed: () => start(seed: seed),
+          child: Text(isToday ? 'Play today’s challenge' : 'Play as practice'),
+        ),
+      if (!isFuture)
+        TextButton(
+          onPressed: () => openLeaderboard(seed: seed),
+          child: const Text('Daily high scores'),
+        ),
+      TextButton(
+        onPressed: () => setState(() => pendingSeed = null),
+        child: const Text('Back to start'),
+      ),
+    ]);
+  }
+
+  Widget updateNotice() => Padding(
+    padding: const EdgeInsets.only(bottom: 16),
+    child: Wrap(
+      alignment: WrapAlignment.center,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        const Text('A new version is ready.'),
+        TextButton(onPressed: reloadApp, child: const Text('Reload')),
+      ],
+    ),
+  );
+
   Widget landing() => centeredPage([
-    // Only offered here, so a reload never interrupts a run or loses a result.
-    if (updateReady)
-      Padding(
-        padding: const EdgeInsets.only(bottom: 16),
-        child: Wrap(
-          alignment: WrapAlignment.center,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            const Text('A new version is ready.'),
-            TextButton(onPressed: reloadApp, child: const Text('Reload')),
-          ],
+    // Only offered before play so a reload cannot interrupt a run.
+    if (updateReady) updateNotice(),
+    if (completedDailySeed != todayDailySeed()) ...[
+      FilledButton.tonalIcon(
+        onPressed: () => openLeaderboard(seed: todayDailySeed()),
+        icon: const Icon(Icons.calendar_today_outlined),
+        label: const Text('Today’s daily challenge'),
+      ),
+    ] else
+      const Text(
+        'A LITTLE PATTERN. A LITTLE PACE.',
+        style: TextStyle(
+          color: accent,
+          fontSize: 11,
+          fontWeight: FontWeight.w800,
+          letterSpacing: 1.8,
         ),
       ),
-    const Text(
-      'A LITTLE PATTERN. A LITTLE PACE.',
-      style: TextStyle(
-        color: accent,
-        fontSize: 11,
-        fontWeight: FontWeight.w800,
-        letterSpacing: 1.8,
-      ),
-    ),
     const SizedBox(height: 22),
     // Scale down rather than wrap the longer headlines on narrow phones.
     FittedBox(
@@ -1265,11 +1333,17 @@ class _GameScreenState extends State<GameScreen> {
         child: FittedBox(
           fit: BoxFit.scaleDown,
           child: Text(
-            eligible
-                ? 'First attempt · ${game.seed}'
-                : attemptStorageFailed
-                ? 'Practice only · storage unavailable · ${game.seed}'
-                : 'Practice replay · ${game.seed}',
+            [
+              if (dailyRun) 'Daily challenge',
+              if (dailyRun) dayLabel(dailySeedDay(game.seed)!),
+              if (eligible)
+                'First attempt'
+              else if (attemptStorageFailed)
+                'Practice only · storage unavailable'
+              else
+                'Practice replay',
+              if (!dailyRun) game.seed,
+            ].join(' · '),
             style: const TextStyle(fontSize: 11, color: Color(0xFF68717B)),
           ),
         ),
@@ -1432,10 +1506,10 @@ class _GameScreenState extends State<GameScreen> {
     ),
     const SizedBox(height: 4),
     Text(
-      !eligible
+      dailyRun
+          ? 'Daily challenge · ${dayLabel(dailySeedDay(game.seed)!)}${eligible ? '' : ' · Practice'}'
+          : !eligible
           ? 'Practice run'
-          : dailyRun
-          ? 'Daily challenge'
           : newBest
           ? 'Your best run.'
           : !game.mode.timed

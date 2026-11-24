@@ -92,10 +92,20 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('2024-02-29 UTC'), findsOneWidget);
     expect(api.queries.last['seed'], 'd1-20240229');
+    await tester.drag(find.text('Sprinter'), const Offset(-150, 0));
+    await tester.pumpAndSettle();
+    expect(api.queries.last['seed'], 'd1-20240228');
+    await tester.drag(find.text('Sprinter'), const Offset(150, 0));
+    await tester.pumpAndSettle();
+    expect(api.queries.last['seed'], 'd1-20240229');
     await tester.tap(find.text('Back to today'));
     await tester.pumpAndSettle();
     expect(api.queries.last['seed'], todayDailySeed());
     expect(find.text('Play today’s challenge'), findsOneWidget);
+    final requests = api.queries.length;
+    await tester.drag(find.text('Sprinter'), const Offset(150, 0));
+    await tester.pumpAndSettle();
+    expect(api.queries, hasLength(requests));
   });
 
   testWidgets(
