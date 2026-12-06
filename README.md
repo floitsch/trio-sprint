@@ -9,9 +9,10 @@ replaced by three cards while the other nine stay in place. Abandon returns to
 the start screen without restoring seed eligibility. During play, choose
 Interrupted or Too slow to distinguish interruptions from difficult boards.
 
-The board fits all 12 portrait cards to the available width and height, including
-short phone viewports. Compact run controls leave more room for cards; landscape
-places the controls beside the board.
+The board fits all 12 cards to the available width and height. Portrait phones
+prefer three columns for a consistent layout. Short or wide views can use four
+or six columns to keep the cards large. Landscape places the run controls beside
+the board.
 
 For every feature — number, shape, color, fill — the three cards must be all the
 same or all different. Wrong trios count as mistakes while the clock continues.

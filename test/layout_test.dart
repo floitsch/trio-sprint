@@ -5,6 +5,11 @@ import 'package:trio_sprint/card_board.dart';
 import 'package:trio_sprint/card_view.dart';
 import 'package:trio_sprint/main.dart';
 
+int boardColumns(WidgetTester tester) =>
+    (tester.widget<GridView>(find.byType(GridView)).gridDelegate
+            as SliverGridDelegateWithFixedCrossAxisCount)
+        .crossAxisCount;
+
 void expectWholeBoard(
   WidgetTester tester,
   Size screen, {
@@ -27,8 +32,11 @@ void expectWholeBoard(
     expect(card.hitTestable(), findsOneWidget);
     area += rect.width * rect.height;
   }
-  // Cards should occupy most of their allocated board, not a small central strip.
-  expect(area / (board.width * board.height), greaterThan(.6));
+  // Three portrait columns can leave more room at the sides on shorter phones.
+  expect(
+    area / (board.width * board.height),
+    greaterThan(boardColumns(tester) == 3 ? .45 : .6),
+  );
   for (final scroll in tester.stateList<ScrollableState>(
     find.byType(Scrollable),
   )) {
@@ -63,6 +71,12 @@ void main() {
       await tester.pumpAndSettle();
       await tester.pump(const Duration(seconds: 2));
       expectWholeBoard(tester, size, top: 24, bottom: 34);
+      if (size.height >= 568 && size.width < 500) {
+        expect(boardColumns(tester), 3);
+      }
+      if (size.height <= 480) {
+        expect(boardColumns(tester), anyOf(4, 6));
+      }
       final card = find.byType(CardView).last;
       await tester.tap(card);
       await tester.pump();
@@ -95,6 +109,7 @@ void main() {
         tester.view.physicalSize = Size(390, height);
         await tester.pump();
         expectWholeBoard(tester, Size(390, height));
+        expect(boardColumns(tester), 3);
         expect(
           tester
               .widgetList<CardView>(find.byType(CardView))

@@ -18,6 +18,7 @@
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
   <meta name="description" content="Find five sets in a row. Race the clock.">
 
   <!-- iOS meta tags & icons -->
@@ -31,8 +32,23 @@
 
   <title>Trio Sprint</title>
   <link rel="manifest" href="manifest.json">
+  <style>
+    body {
+      margin: 0;
+      overflow: hidden;
+      background: #f5f3ed;
+    }
+    #trio-app {
+      position: fixed;
+      inset: 0 auto auto 0;
+      width: 100%;
+      height: 100vh;
+      height: 100dvh;
+    }
+  </style>
 </head>
 <body>
+  <div id="trio-app"></div>
   <!--
     You can customize the "flutter_bootstrap.js" script.
     This is useful to provide a custom configuration to the Flutter loader

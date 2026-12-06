@@ -6,7 +6,7 @@
     "dev": "wrangler dev --port 8787",
     "deploy": "wrangler deploy",
     "test": "node --test test/*.test.js",
-    "test:browser": "node --test test/storage.browser.js",
+    "test:browser": "node --test test/*.browser.js",
     "test:integration": "node --test test/*.integration.js"
   },
   "devDependencies": {

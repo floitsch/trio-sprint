@@ -5,8 +5,8 @@ import 'package:flutter/material.dart';
 import 'card_view.dart';
 import 'game.dart';
 
-/// Fits every card inside the available viewport, choosing the arrangement
-/// with the largest portrait cards. Clock ticks must not rebuild this widget.
+/// Fits every card inside the available viewport, preferring a consistent
+/// three-column layout on portrait phones. Clock ticks must not rebuild this widget.
 class CardBoard extends StatelessWidget {
   const CardBoard({
     super.key,
@@ -47,6 +47,19 @@ class CardBoard extends StatelessWidget {
       var count = candidates.first;
       for (final candidate in candidates.skip(1)) {
         if (widthFor(candidate) > widthFor(count)) count = candidate;
+      }
+      final viewport = MediaQuery.sizeOf(context);
+      if (columns == null &&
+          cards.length == 12 &&
+          viewport.width < 500 &&
+          viewport.height >= 540 &&
+          viewport.width < viewport.height) {
+        final threeColumnWidth = widthFor(3);
+        // Keep three columns when the cards are still large enough to play comfortably.
+        if (threeColumnWidth >= 52 &&
+            threeColumnWidth >= widthFor(count) * .7) {
+          count = 3;
+        }
       }
       final width = widthFor(count);
       final rows = (cards.length / count).ceil();
