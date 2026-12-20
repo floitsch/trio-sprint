@@ -1,8 +1,12 @@
 // Copyright (C) 2026 Florian Loitsch.
 
+import { publicDeviceLabel, registerDevice } from './players.js';
+
 export async function savePlayerName(db, player, name) {
-  await db.prepare(`INSERT INTO player_names (player, name) VALUES (?, ?)
-    ON CONFLICT(player) DO UPDATE SET name = excluded.name, updated_at = CURRENT_TIMESTAMP`)
+  await registerDevice(db, player);
+  await db.prepare(`INSERT INTO player_names (player, name, updated_at)
+    VALUES (?, ?, strftime('%Y-%m-%d %H:%M:%f', 'now'))
+    ON CONFLICT(player) DO UPDATE SET name = excluded.name, updated_at = excluded.updated_at`)
     .bind(player, name.trim()).run();
 }
 
@@ -25,7 +29,7 @@ export const totalSetsQuery = `WITH totals AS (
         ORDER BY priority DESC, updated_at DESC, names.player, name
       ) AS name_rank
     FROM names LEFT JOIN player_links links ON links.player = names.player
-  ) SELECT ranked_names.name, totals.sets
+  ) SELECT ranked_names.name, totals.sets, (${publicDeviceLabel('totals.identity')}) AS device
     FROM totals JOIN ranked_names USING (identity)
     WHERE name_rank = 1
     ORDER BY sets DESC, totals.identity LIMIT 100`;

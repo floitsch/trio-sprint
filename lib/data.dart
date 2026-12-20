@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -52,6 +53,20 @@ class PlayerData {
       throw StateError('Could not save nickname synchronization progress.');
     }
   });
+  Future<void> useProfileName(String? name, String previous) =>
+      _serialize(() async {
+        if (name == null ||
+            name == nickname ||
+            nickname != previous ||
+            nicknameNeedsSync) {
+          return;
+        }
+        if (!await preferences.setString('nickname', name) ||
+            !await preferences.setString('synced-nickname', name)) {
+          throw StateError('Could not save your profile name.');
+        }
+      });
+
   int? get best => preferences.getInt('best-s2');
   int? bestForSeed(String seed) =>
       preferences.getInt(seed.startsWith('s1-') ? 'best' : 'best-s2');
@@ -359,20 +374,24 @@ class Score {
       seed = json['seed'] as String,
       milliseconds = json['milliseconds'] as int,
       mistakes = json['mistakes'] as int,
-      sets = json['sets'] as int? ?? 5;
+      sets = json['sets'] as int? ?? 5,
+      device = json['device'] as String?;
   final String name;
   final String seed;
   final int milliseconds;
   final int mistakes;
   final int sets;
+  final String? device;
 }
 
 class SetTotalScore {
   SetTotalScore.fromJson(Map<String, dynamic> json)
     : name = json['name'] as String,
-      sets = json['sets'] as int;
+      sets = json['sets'] as int,
+      device = json['device'] as String?;
   final String name;
   final int sets;
+  final String? device;
 }
 
 class ApiException implements Exception {
@@ -413,6 +432,14 @@ class OnlineApi {
     }
     return json;
   }
+
+  Future<Map<String, dynamic>> playerDevice(
+    String player, {
+    bool profile = false,
+  }) => request(
+    profile ? '/players/profile' : '/players/device',
+    body: {'player': player, if (!kIsWeb) 'native': defaultTargetPlatform.name},
+  );
 
   Future<List<Score>> scores({
     required bool unique,

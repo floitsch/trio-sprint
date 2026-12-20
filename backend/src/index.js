@@ -5,6 +5,9 @@ import { validAttempts, saveAttempts } from './attempts.js';
 import { savePlayerName, totalSetsQuery } from './set_totals.js';
 import { DurableObject } from 'cloudflare:workers';
 import { SeededRun, seededBoards, validName, validPlayer, validSeed, validateScore } from './game.js';
+import { findMergeCandidates, mergeRequests, pendingMerges, requestMerge, reviewMerge } from './merge_requests.js';
+import { adminHeaders, adminPage, adminScript, authorizedAdmin } from './merge_admin.js';
+import { deviceLabel, seeDevice, profile, profileName, profileScores } from './profiles.js';
 import { registerDevice, deviceCount, pairingCode, linkDevices, scoreQuery, insertScoreQuery, existingScoreQuery } from './players.js';
 
 const headers = {
@@ -37,6 +40,30 @@ export default {
     if (request.method === 'OPTIONS') return new Response(null, { headers });
     const url = new URL(request.url);
     try {
+      if (request.method === 'GET' && url.pathname === '/players/merge-admin')
+        return new Response(adminPage, {headers: {...adminHeaders, 'Content-Type': 'text/html; charset=utf-8'}});
+      if (request.method === 'GET' && url.pathname === '/players/merge-admin.js')
+        return new Response(adminScript, {headers: {...adminHeaders, 'Content-Type': 'text/javascript; charset=utf-8'}});
+      if (url.pathname === '/players/merge-admin/api' && ['GET', 'POST'].includes(request.method)) {
+        const adminJson = (body, status = 200) => Response.json(body, {status, headers: adminHeaders});
+        if (!env.TRIO_MERGE_ADMIN_TOKEN)
+          return adminJson({error: 'Set the TRIO_MERGE_ADMIN_TOKEN Worker secret to enable review.'}, 503);
+        if (!await authorizedAdmin(request, env.TRIO_MERGE_ADMIN_TOKEN))
+          return adminJson({error: 'Invalid admin token.'}, 401);
+        const result = request.method === 'GET'
+          ? await pendingMerges(env.DB) : await reviewMerge(env.DB, await readJson(request));
+        return adminJson(result, result.status ?? 200);
+      }
+      if (request.method === 'POST' && ['/players/merge-candidates', '/players/merge-requests'].includes(url.pathname)) {
+        const body = await readJson(request);
+        if (!validPlayer(body?.player)) return json({error: 'Invalid player'}, 400);
+        const result = url.pathname === '/players/merge-candidates'
+          ? await findMergeCandidates(env.DB, body.player, body.name)
+          : body.target == null
+            ? await mergeRequests(env.DB, body.player)
+            : await requestMerge(env.DB, body);
+        return json(result, result.status ?? 200);
+      }
       if (url.pathname === '/quiz-scores' && request.method === 'POST') {
         const result = await saveQuizScore(env.DB, await readJson(request, 131072));
         return json(result, result.status ?? 200);
@@ -60,6 +87,20 @@ export default {
       if (url.pathname === '/scores/total-sets' && request.method === 'GET') {
         const { results } = await env.DB.prepare(totalSetsQuery).all();
         return json({ scores: results });
+      }
+      if (request.method === 'POST' && ['/players/device', '/players/profile',
+          '/players/scores'].includes(url.pathname)) {
+        const body = await readJson(request);
+        if (!validPlayer(body?.player)) return json({error: 'Invalid player'}, 400);
+        if (url.pathname === '/players/scores') {
+          if (!['sets', 'quiz'].includes(body.game) ||
+              (body.before != null && (!Number.isSafeInteger(body.before) || body.before < 1)))
+            return json({error: 'Invalid score page'}, 400);
+          return json(await profileScores(env.DB, body.player, body.game, body.before));
+        }
+        await seeDevice(env.DB, body.player, deviceLabel(request.headers.get('User-Agent') ?? '', body.native));
+        return json(url.pathname === '/players/profile'
+          ? await profile(env.DB, body.player) : {name: await profileName(env.DB, body.player)});
       }
       if (url.pathname === '/players/pairing' && request.method === 'POST') {
         const body = await readJson(request);

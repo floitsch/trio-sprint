@@ -1,4 +1,5 @@
 // Copyright (C) 2026 Florian Loitsch.
+import {latestPlayerName, publicDeviceLabel} from './players.js';
 import {isSet, validName, validPlayer} from './game.js';
 
 export function quizResult(body) {
@@ -34,11 +35,13 @@ export async function saveQuizScore(db, body) {
 // Linked devices share an identity; ties favor fewer mistakes, then the earlier run.
 export function quizScoreQuery(unique) {
   return `WITH ranked AS (
-    SELECT quiz_scores.*, correct - mistakes AS score,
+    SELECT quiz_scores.*, COALESCE(player_links.identity, quiz_scores.player) AS identity,
+      correct - mistakes AS score,
       ROW_NUMBER() OVER (PARTITION BY COALESCE(player_links.identity, quiz_scores.player)
         ORDER BY correct - mistakes DESC, mistakes, quiz_scores.id) AS player_rank
     FROM quiz_scores LEFT JOIN player_links ON player_links.player = quiz_scores.player
     WHERE seconds = ? AND difficult = ?
-  ) SELECT name, score, correct, mistakes FROM ranked ${unique ? 'WHERE player_rank = 1' : ''}
+  ) SELECT COALESCE((${latestPlayerName('ranked.identity')}), name) AS name,
+      score, correct, mistakes, (${publicDeviceLabel('ranked.identity')}) AS device FROM ranked ${unique ? 'WHERE player_rank = 1' : ''}
     ORDER BY score DESC, mistakes, id LIMIT 100`;
 }

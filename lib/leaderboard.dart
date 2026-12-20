@@ -20,7 +20,7 @@ Future<bool> editNickname(BuildContext context, PlayerData player) async {
         autofocus: true,
         decoration: const InputDecoration(
           hintText: 'What should your friends see?',
-          helperText: 'Shown on future scores and your total solved sets.',
+          helperText: 'Shown next to your leaderboard scores.',
           helperMaxLines: 2,
         ),
       ),
@@ -449,6 +449,9 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                         (row, index) => ListTile(
                           leading: Text('${index + 1}'),
                           title: Text(row.name),
+                          subtitle: row.device == null
+                              ? null
+                              : Text(row.device!),
                           trailing: Text(
                             '${row.sets} ${row.sets == 1 ? 'set' : 'sets'}',
                             style: const TextStyle(
@@ -469,9 +472,12 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                           leading: Text('${index + 1}'),
                           title: Text(row.name),
                           subtitle: Text(
-                            timed
-                                ? '${row.seed} · last set at $time · ${row.mistakes} mistakes'
-                                : '${row.seed} · ${row.mistakes} mistakes',
+                            [
+                              ?row.device,
+                              row.seed,
+                              if (timed) 'last set at $time',
+                              '${row.mistakes} mistakes',
+                            ].join(' · '),
                           ),
                           trailing: Text(
                             timed

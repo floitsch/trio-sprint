@@ -60,6 +60,16 @@ export async function linkDevices(db, body) {
   return {ok: true, devices: await deviceCount(db, body.player)};
 }
 
+export const latestPlayerName = identity => `SELECT name FROM player_names
+  JOIN player_links named ON named.player = player_names.player
+  WHERE named.identity = ${identity}
+  ORDER BY updated_at DESC, named.player LIMIT 1`;
+
+export function publicDeviceLabel(identity) {
+  return `SELECT label FROM player_devices WHERE player = ${identity}
+    AND (SELECT COUNT(*) FROM player_links WHERE identity = ${identity}) = 1`;
+}
+
 // Joining at read time keeps original submissions intact. If linked devices
 // submitted the same seed, only their earliest submission remains eligible.
 export const scoreIdentities = `SELECT scores.*, COALESCE(player_links.identity, scores.player) AS identity
@@ -75,7 +85,9 @@ export function scoreQuery(unique, filteredSeed, mode = 's2') {
     ), ranked AS (
       SELECT *, ROW_NUMBER() OVER (PARTITION BY identity ORDER BY sets DESC, milliseconds, id) AS player_rank
       FROM attempts WHERE attempt_rank = 1
-    ) SELECT name, seed, milliseconds, mistakes, sets FROM ranked
+    ) SELECT COALESCE((${latestPlayerName('ranked.identity')}), name) AS name,
+      seed, milliseconds, mistakes, sets, (${publicDeviceLabel('ranked.identity')}) AS device
+      FROM ranked
       ${unique ? 'WHERE player_rank = 1' : ''} ORDER BY sets DESC, milliseconds, id LIMIT 100`;
 }
 

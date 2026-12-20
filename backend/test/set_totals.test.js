@@ -14,7 +14,7 @@ function database(t) {
   }
   return db;
 }
-const rows = db => db.prepare(totalSetsQuery).all().map(row => ({...row}));
+const rows = db => db.prepare(totalSetsQuery).all().map(({name, sets}) => ({name, sets}));
 const name = (db, player, value) => db.prepare('INSERT INTO player_names (player, name) VALUES (?, ?)')
   .run(player, value);
 function attempt(db, player, id, outcome = 'solved', source = 's2', assisted = false) {

@@ -132,7 +132,10 @@ class _QuizLeaderboardScreenState extends State<QuizLeaderboardScreen> {
                       leading: Text('${i + 1}'),
                       title: Text(row['name'] as String),
                       subtitle: Text(
-                        '${row['correct']} correct · ${row['mistakes']} wrong',
+                        [
+                          ?(row['device'] as String?),
+                          '${row['correct']} correct · ${row['mistakes']} wrong',
+                        ].join(' · '),
                       ),
                       trailing: Text(
                         '${row['score']}',

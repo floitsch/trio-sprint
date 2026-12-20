@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:trio_sprint/data.dart';
 import 'package:trio_sprint/game.dart';
 import 'package:trio_sprint/practice.dart';
+import 'package:trio_sprint/profile.dart';
 import 'package:trio_sprint/sync.dart';
 import 'package:trio_sprint/sync_screen.dart';
 
@@ -53,6 +54,19 @@ class FakeApi extends OnlineApi {
       }
     } else if (path == '/players/name') {
       names[body!['player'] as String] = body['name'] as String;
+    } else if (path == '/players/device') {
+      return {'name': names[body!['player']]};
+    } else if (path == '/players/profile') {
+      return {
+        'name': names[body!['player']],
+        'devices': [
+          {'label': 'This browser', 'current': 1},
+          {'label': 'Android app', 'current': 0},
+        ],
+        'runs': uploadedScores.length,
+        'quizzes': uploadedQuizScores.length,
+        'solved': attempts.length,
+      };
     } else {
       throw StateError('Unexpected request: $path');
     }
@@ -333,6 +347,30 @@ void main() {
       sync.dispose();
     },
   );
+
+  testWidgets('a profile name unlocks automatic upload from a saved score', (
+    tester,
+  ) async {
+    final player = await PlayerData.load();
+    await saveRun(player, 's2-1234abcd');
+    final api = FakeApi();
+    final sync = SyncService(player, api: api);
+    await tester.pumpWidget(MaterialApp(home: ProfileScreen(sync: sync)));
+    await tester.pumpAndSettle();
+    expect(find.text('1 waiting for a name'), findsOneWidget);
+    expect(find.textContaining('upload automatically'), findsOneWidget);
+    await tester.tap(find.text('Set name'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Traveller');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('Traveller'), findsOneWidget);
+    expect(find.text('No scores waiting to upload'), findsOneWidget);
+    expect(find.text('1 uploaded across your devices'), findsOneWidget);
+    expect(api.uploadedScores['s2-1234abcd']?['name'], 'Traveller');
+    await tester.pumpWidget(const SizedBox());
+    sync.dispose();
+  });
 
   test(
     'history uploads retain interruptions, skips and training constraints',

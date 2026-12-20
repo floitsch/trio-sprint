@@ -8,9 +8,9 @@ import 'card_board.dart';
 import 'game.dart';
 import 'data.dart';
 import 'devices.dart';
+import 'profile.dart';
 import 'statistics.dart';
 import 'sync.dart';
-import 'sync_screen.dart';
 import 'leaderboard.dart';
 import 'training.dart';
 import 'race.dart';
@@ -847,6 +847,20 @@ class _GameScreenState extends State<GameScreen> {
                             ),
                           ),
                         ),
+                        if (phase == RunPhase.ready)
+                          TextButton.icon(
+                            onPressed: syncService == null
+                                ? null
+                                : () => Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) =>
+                                          ProfileScreen(sync: syncService!),
+                                    ),
+                                  ),
+                            icon: const Icon(Icons.person_outline),
+                            label: const Text('Profile'),
+                          ),
                         if (inRun) ...[
                           TextButton(
                             onPressed: chaseTarget == null
@@ -1151,45 +1165,6 @@ class _GameScreenState extends State<GameScreen> {
           child: const Text('Training'),
         ),
         TextButton(onPressed: () => openRace(), child: const Text('1 vs 1')),
-        TextButton(
-          onPressed: syncService == null
-              ? null
-              : () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => SyncScreen(sync: syncService!),
-                  ),
-                ),
-          child: Text(
-            'Offline & sync${player != null && (player!.pendingScores + player!.pendingAttempts) > 0 ? ' (${player!.pendingScores + player!.pendingAttempts})' : ''}',
-          ),
-        ),
-        TextButton(
-          onPressed: player == null
-              ? null
-              : () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => StatisticsScreen(player: player!),
-                  ),
-                ),
-          child: const Text('Statistics'),
-        ),
-        TextButton(
-          onPressed: () async {
-            await loading;
-            if (!mounted) return;
-            if (player == null) {
-              message('Device storage is needed to link devices.');
-              return;
-            }
-            await Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => DevicesScreen(player: player!)),
-            );
-          },
-          child: const Text('Link devices'),
-        ),
         TextButton(
           onPressed: () => showInstall(context),
           child: const Text('Install app'),

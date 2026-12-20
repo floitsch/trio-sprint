@@ -362,3 +362,24 @@ cache so existing installs also redirect. Home-screen shortcuts should be
 reinstalled from the Cloudflare address. Browser-local nicknames, personal bests,
 and attempt records belong to the old origin and do not move with a redirect;
 the first-attempt honor rule still applies across both addresses.
+
+## Reviewing account merges
+
+Players can request a merge from **Profile → Request account merge**. Requests
+are pending until reviewed. A matching nickname is not evidence that both
+accounts belong to the same person. Verify ownership before approving, using
+the requester's note and information you can independently confirm.
+
+To enable the [merge review page](https://trio-sprint.floitsch.workers.dev/players/merge-admin),
+add a randomly generated admin token to the Trio Sprint Worker as a **Secret**
+named `TRIO_MERGE_ADMIN_TOKEN` in Cloudflare's **Settings → Variables and Secrets**.
+Alternatively, run `npx wrangler secret put TRIO_MERGE_ADMIN_TOKEN` from
+`backend/` after signing in to Wrangler. Use a password manager to generate and
+store the token, and enter it on the review page. Players do not need a token.
+
+You can also review requests in the authenticated Cloudflare D1 console for
+`trio-sprint-scores`. List pending requests with
+`SELECT id, source_name, target_name, note FROM merge_requests WHERE state = 'pending';`.
+After verifying ownership, set `state` to `approved` or `declined` on the pending row
+by its exact `id`. The database applies approval atomically and refuses requests
+if either account has changed.

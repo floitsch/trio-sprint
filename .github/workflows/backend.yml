@@ -27,8 +27,9 @@ jobs:
       - name: Integration tests
         env:
           WRANGLER_SEND_METRICS: 'false'
+          TEST_MERGE_ADMIN_TOKEN: 'local-merge-review-test-token'
         run: |
-          npm run dev > /tmp/trio-worker.log 2>&1 &
+          npm run dev -- --var "TRIO_MERGE_ADMIN_TOKEN:$TEST_MERGE_ADMIN_TOKEN" > /tmp/trio-worker.log 2>&1 &
           worker_pid=$!
           trap 'kill "$worker_pid"' EXIT
           for attempt in $(seq 1 30); do

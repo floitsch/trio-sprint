@@ -18,6 +18,7 @@ class SyncService extends ChangeNotifier with WidgetsBindingObserver {
   Future<void>? _running;
   bool _disposed = false;
   bool _started = false;
+  bool _deviceRegistered = false;
   String? error;
   bool probablyOffline = false;
   bool get offlineReady => platform.offlineReady();
@@ -96,7 +97,15 @@ class SyncService extends ChangeNotifier with WidgetsBindingObserver {
             continue;
           }
           if (player.pendingAttempts == 0) {
-            if (!player.nicknameNeedsSync) break;
+            if (!player.nicknameNeedsSync) {
+              if (!_started || _deviceRegistered) break;
+              final previous = player.nickname;
+              final device = await api.playerDevice(player.player);
+              await player.useProfileName(device['name'] as String?, previous);
+              probablyOffline = false;
+              _deviceRegistered = true;
+              continue;
+            }
             final name = player.nickname;
             await api.request(
               '/players/name',

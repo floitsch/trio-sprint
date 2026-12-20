@@ -39,15 +39,15 @@ test('total-sets API counts solved history once, combines devices, and updates n
   await post('/attempts', batch);
   await post('/attempts', batch);
   await post('/players/name', {player: a, name});
-  assert.deepEqual(await total(name), [{name, sets: 2}]);
+  assert.deepEqual(await total(name), [{name, sets: 2, device: null}]);
   await post('/attempts', {player: b, attempts: [
     attempt(0, 'solved', 'training'), attempt(1, 'solved', 'race'),
   ]});
   await post('/players/code', {player: a});
   await post('/players/merge', {player: b, target: a});
-  assert.deepEqual(await total(name), [{name, sets: 4}]);
+  assert.deepEqual(await total(name), [{name, sets: 4, device: null}]);
   const renamed = name + ' new';
   await post('/players/name', {player: a, name: renamed});
-  assert.deepEqual(await total(renamed), [{name: renamed, sets: 4}]);
+  assert.deepEqual(await total(renamed), [{name: renamed, sets: 4, device: null}]);
   assert.deepEqual(await total(name), []);
 });
