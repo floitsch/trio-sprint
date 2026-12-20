@@ -370,12 +370,21 @@ are pending until reviewed. A matching nickname is not evidence that both
 accounts belong to the same person. Verify ownership before approving, using
 the requester's note and information you can independently confirm.
 
-To enable the [merge review page](https://trio-sprint.floitsch.workers.dev/players/merge-admin),
-add a randomly generated admin token to the Trio Sprint Worker as a **Secret**
-named `TRIO_MERGE_ADMIN_TOKEN` in Cloudflare's **Settings → Variables and Secrets**.
-Alternatively, run `npx wrangler secret put TRIO_MERGE_ADMIN_TOKEN` from
-`backend/` after signing in to Wrangler. Use a password manager to generate and
-store the token, and enter it on the review page. Players do not need a token.
+Open the [merge review page](https://trio-sprint.floitsch.workers.dev/players/merge-admin)
+in the browser where you play. Choose **Get connection code** and give the
+connection code to Codex for Trio Sprint. Once the browser is connected, new
+requests appear as a badge on **Profile** while the game is open. The inbox shows
+both accounts and the player's note. Copy the request reference and tell Codex
+whether to approve or decline it.
+
+The repository owner runs these operations through the **Review account merges**
+GitHub workflow by creating a branch from `main` named
+`merge-review/connect/<connection-code>`, `merge-review/disconnect/<connection-code>`,
+`merge-review/approve/<request-reference>`, or `merge-review/decline/<request-reference>`.
+The workflow uses the existing Cloudflare deployment credential. The branch and
+its logs carry references and operation outcomes. Player names and notes stay in
+the private inbox. A connection code identifies one browser and grants no access
+on its own.
 
 You can also review requests in the authenticated Cloudflare D1 console for
 `trio-sprint-scores`. List pending requests with

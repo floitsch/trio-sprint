@@ -858,7 +858,12 @@ class _GameScreenState extends State<GameScreen> {
                                           ProfileScreen(sync: syncService!),
                                     ),
                                   ),
-                            icon: const Icon(Icons.person_outline),
+                            icon: Badge.count(
+                              count: syncService?.pendingMergeReviews ?? 0,
+                              isLabelVisible:
+                                  (syncService?.pendingMergeReviews ?? 0) > 0,
+                              child: const Icon(Icons.person_outline),
+                            ),
                             label: const Text('Profile'),
                           ),
                         if (inRun) ...[

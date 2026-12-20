@@ -21,3 +21,25 @@ bool offlineReady() {
     return false;
   }
 }
+
+extension type _LocalStorage(JSObject _) implements JSObject {
+  external String? getItem(String key);
+}
+
+@JS('localStorage')
+external _LocalStorage get _localStorage;
+
+@JS('window.open')
+external JSAny? _open(String url, String target, String features);
+
+String? reviewInboxKey() {
+  try {
+    return _localStorage.getItem('trio.merge-review-key');
+  } catch (_) {
+    return null;
+  }
+}
+
+void openReviewInbox() {
+  _open('/players/merge-admin', '_blank', 'noopener');
+}

@@ -144,6 +144,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
               children: [
+                if (sync.pendingMergeReviews case final pendingReviews?)
+                  ListTile(
+                    leading: const Icon(Icons.notifications_outlined),
+                    title: const Text('Merge review inbox'),
+                    subtitle: Text(
+                      pendingReviews == 1
+                          ? '1 request waiting for review'
+                          : '$pendingReviews requests waiting for review',
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: sync.openReviewInbox,
+                  ),
                 ListTile(
                   leading: const Icon(Icons.person_outline),
                   title: Text(

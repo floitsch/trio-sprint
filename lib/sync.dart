@@ -19,6 +19,8 @@ class SyncService extends ChangeNotifier with WidgetsBindingObserver {
   bool _disposed = false;
   bool _started = false;
   bool _deviceRegistered = false;
+  bool _checkingReviewInbox = false;
+  int? pendingMergeReviews;
   String? error;
   bool probablyOffline = false;
   bool get offlineReady => platform.offlineReady();
@@ -29,9 +31,9 @@ class SyncService extends ChangeNotifier with WidgetsBindingObserver {
     _started = true;
     WidgetsBinding.instance.addObserver(this);
     player.onRecordsChanged = changed;
-    _timer = Timer.periodic(const Duration(seconds: 30), (_) => sync());
-    platform.onOnline(() => unawaited(sync()));
-    unawaited(sync());
+    _timer = Timer.periodic(const Duration(seconds: 30), (_) => _checkOnline());
+    platform.onOnline(_checkOnline);
+    _checkOnline();
   }
 
   void changed() {
@@ -42,8 +44,39 @@ class SyncService extends ChangeNotifier with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) unawaited(sync());
+    if (state == AppLifecycleState.resumed) _checkOnline();
   }
+
+  void _checkOnline() {
+    unawaited(sync());
+    unawaited(_refreshReviewInbox());
+  }
+
+  Future<void> _refreshReviewInbox() async {
+    if (_disposed || _checkingReviewInbox || !api.configured) return;
+    final key = platform.reviewInboxKey();
+    if (key == null && pendingMergeReviews == null) return;
+    _checkingReviewInbox = true;
+    try {
+      final result = key == null
+          ? const <String, dynamic>{}
+          : await api.request(
+              '/players/merge-inbox',
+              body: {'key': key, 'summary': true},
+            );
+      final pending = result['pending'] as int?;
+      if (!_disposed && pendingMergeReviews != pending) {
+        pendingMergeReviews = pending;
+        notifyListeners();
+      }
+    } catch (_) {
+      // A missed inbox check should not interrupt score uploads.
+    } finally {
+      _checkingReviewInbox = false;
+    }
+  }
+
+  void openReviewInbox() => platform.openReviewInbox();
 
   Future<void> sync() {
     if (_disposed) return Future.value();

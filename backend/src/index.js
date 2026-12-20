@@ -6,6 +6,7 @@ import { savePlayerName, totalSetsQuery } from './set_totals.js';
 import { DurableObject } from 'cloudflare:workers';
 import { SeededRun, seededBoards, validName, validPlayer, validSeed, validateScore } from './game.js';
 import { findMergeCandidates, mergeRequests, pendingMerges, requestMerge, reviewMerge } from './merge_requests.js';
+import { readReviewInbox } from './review_inbox.js';
 import { adminHeaders, adminPage, adminScript, authorizedAdmin } from './merge_admin.js';
 import { deviceLabel, seeDevice, profile, profileName, profileScores } from './profiles.js';
 import { registerDevice, deviceCount, pairingCode, linkDevices, scoreQuery, insertScoreQuery, existingScoreQuery } from './players.js';
@@ -44,6 +45,11 @@ export default {
         return new Response(adminPage, {headers: {...adminHeaders, 'Content-Type': 'text/html; charset=utf-8'}});
       if (request.method === 'GET' && url.pathname === '/players/merge-admin.js')
         return new Response(adminScript, {headers: {...adminHeaders, 'Content-Type': 'text/javascript; charset=utf-8'}});
+      if (url.pathname === '/players/merge-inbox' && request.method === 'POST') {
+        const body = await readJson(request);
+        const result = await readReviewInbox(env.DB, body?.key, body?.summary === true);
+        return Response.json(result, {status: result.status ?? 200, headers: adminHeaders});
+      }
       if (url.pathname === '/players/merge-admin/api' && ['GET', 'POST'].includes(request.method)) {
         const adminJson = (body, status = 200) => Response.json(body, {status, headers: adminHeaders});
         if (!env.TRIO_MERGE_ADMIN_TOKEN)

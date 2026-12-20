@@ -23,7 +23,7 @@ const accountName = identity => `COALESCE((${latestPlayerName(identity)}),
     WHERE player IN (SELECT player FROM player_links WHERE identity = ${identity})
     ORDER BY id DESC LIMIT 1), 'Unnamed player')`;
 
-const uuid = value => typeof value === 'string' &&
+export const mergeRequestId = value => typeof value === 'string' &&
   /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(value);
 
 export async function findMergeCandidates(db, player, name) {
@@ -38,7 +38,7 @@ export async function findMergeCandidates(db, player, name) {
 }
 
 export async function requestMerge(db, body) {
-  if (!uuid(body.target) || typeof body.note !== 'string' || body.note.trim().length > 500)
+  if (!mergeRequestId(body.target) || typeof body.note !== 'string' || body.note.trim().length > 500)
     return {error: 'Choose an account and enter a note of at most 500 characters.', status: 400};
   const match = await db.prepare('SELECT player FROM merge_candidates WHERE id = ?').bind(body.target).first();
   if (!match) return {error: 'Account unavailable. Search again.', status: 404};
@@ -79,12 +79,14 @@ export async function pendingMerges(db) {
   return {requests: results};
 }
 
+export const reviewMergeStatement = `UPDATE merge_requests SET state = ?, reviewed_at = CURRENT_TIMESTAMP
+  WHERE id = ? AND state = 'pending'`;
+
 export async function reviewMerge(db, body) {
-  if (!uuid(body?.id) || !['approved', 'declined'].includes(body?.state))
+  if (!mergeRequestId(body?.id) || !['approved', 'declined'].includes(body?.state))
     return {error: 'Invalid review.', status: 400};
   try {
-    const {meta} = await db.prepare(`UPDATE merge_requests SET state = ?, reviewed_at = CURRENT_TIMESTAMP
-      WHERE id = ? AND state = 'pending'`).bind(body.state, body.id).run();
+    const {meta} = await db.prepare(reviewMergeStatement).bind(body.state, body.id).run();
     if (meta.changes) return {ok: true};
   } catch (error) {
     if (!String(error).includes('Merge request accounts changed')) throw error;

@@ -1,0 +1,30 @@
+name: Review account merges
+
+on:
+  create:
+
+permissions:
+  contents: read
+
+jobs:
+  review:
+    if: >-
+      github.repository == 'floitsch/trio-sprint' &&
+      github.event.sender.login == github.repository_owner &&
+      github.event.ref_type == 'branch' &&
+      startsWith(github.event.ref, 'merge-review/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: Apply review operation
+        working-directory: backend
+        env:
+          REVIEW_REF: ${{ github.event.ref }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: node scripts/review-merge.js
