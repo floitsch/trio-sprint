@@ -79,26 +79,30 @@ class _ProfileScreenState extends State<ProfileScreen> {
   );
 
   Widget syncStatus(SyncService sync, int pending, int rejected) {
-    final nameMissing = player.nickname.isEmpty;
+    final privateDaily = player.savedScores
+        .where(PlayerData.dailyScoreAwaitsPublication)
+        .length;
+    final ready = player.scoresReadyToUpload.length;
+    final needsName = pending - ready - privateDaily;
     final status = switch ((
       sync.api.configured,
-      nameMissing,
-      pending,
+      ready,
       sync.busy,
       sync.probablyOffline,
     )) {
-      (false, _, _, _, _) => 'Online scores are unavailable in this build.',
-      (_, true, > 0, _, _) => '$pending waiting for a name',
-      (_, _, > 0, true, _) => 'Uploading $pending saved scores…',
-      (_, _, > 0, _, true) => '$pending waiting for a connection',
-      (_, _, > 0, _, _) => '$pending waiting to upload automatically',
+      (false, _, _, _) => 'Online scores are unavailable in this build.',
+      (_, > 0, true, _) => 'Uploading $ready saved scores…',
+      (_, > 0, _, true) => '$ready waiting for a connection',
+      (_, > 0, _, _) => '$ready waiting to upload automatically',
+      _ when needsName > 0 => '$needsName waiting for a name',
       _ => 'No scores waiting to upload',
     };
     return ListTile(
       leading: const Icon(Icons.cloud_upload_outlined),
       title: Text(status),
       subtitle: Text(
-        'Eligible scores upload automatically when you have a name and a connection.'
+        'Ranked daily scores upload automatically under a guest name if you haven’t picked a nickname.'
+        '${privateDaily == 0 ? '' : '\nPublish older daily scores from My scores.'}'
         '${rejected == 0 ? '' : '\n$rejected could not be uploaded. See sync details.'}',
       ),
       trailing: const Icon(Icons.chevron_right),

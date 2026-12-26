@@ -54,14 +54,16 @@ export function seededBoards(seed) {
 export function validPlayer(value) { return typeof value === 'string' && /^[a-f0-9]{48}$/.test(value); }
 export function validName(value) { return typeof value === 'string' && value.trim().length > 0 && value.length <= 24 && !/[\x00-\x1f]/.test(value); }
 // For timed seeds, milliseconds is the time of the last found set.
-export function validateScore(body) {
-  if (!body || !validPlayer(body.player) || !validName(body.name) || !validSeed(body.seed) ||
+export function validateScore(body, now = Date.now()) {
+  const day = dailySeedDay(body?.seed);
+  const guest = day !== null && body.name === '';
+  if (!body || !validPlayer(body.player) || (!guest && !validName(body.name)) || !validSeed(body.seed) ||
       !Number.isInteger(body.milliseconds) || body.milliseconds < 1 ||
       body.milliseconds > (timeLimit(body.seed) ?? 86400000) ||
       !Number.isInteger(body.mistakes) || body.mistakes < 0 || body.mistakes > 100000 ||
       !Array.isArray(body.solutions)) return false;
-  const day = dailySeedDay(body.seed);
-  if (day && day > new Date().toISOString().slice(0, 10)) return false;
+  // UTC+14 is the first time zone to reach a new challenge date.
+  if (day && day > new Date(now + 14 * 60 * 60 * 1000).toISOString().slice(0, 10)) return false;
   const sets = body.solutions.length;
   if (timeLimit(body.seed) ? sets < 1 || sets > 500 : sets !== 5) return false;
   const run = new SeededRun(body.seed);

@@ -25,10 +25,15 @@ Leaving the app does not pause the stopwatch.
   or when you choose **Stop**. Normal countdowns, history, score syncing and
   first-attempt rules still apply; a timed-out attempt is kept for difficult-board
   practice, and an interrupted attempt is excluded.
-- **Daily challenge:** everyone gets the same five-set seed from midnight UTC.
+- **Daily challenge:** a new five-set challenge opens at midnight in your
+  device’s time zone. Everyone playing the same calendar date gets the same seed.
   Open **Daily challenge** to play, see today's times, or choose an earlier date
-  on the leaderboard. Your first attempt counts; replays are practice. Daily
-  scores are separate from the regular sprint leaderboard and personal best.
+  on the leaderboard. Your first ranked finish uploads automatically under your
+  nickname or a guest name. A nickname you choose later also appears on those
+  guest entries. **Play privately** keeps that run on this device and uses your
+  first attempt. You can publish older unnamed scores individually under
+  **Profile → My scores**. Replays are practice. Daily scores are separate from
+  the regular sprint leaderboard and personal best.
   **Yes / No scores** are available directly from **High scores**.
 - **Timed runs:** choose **1 min** or **3 min** on the start screen to find as
   many sets as you can before time runs out. Boards keep evolving the same way.
@@ -63,7 +68,8 @@ Leaving the app does not pause the stopwatch.
   current seeds of a mode or for one seed. Toggle
   **Only each player’s best** to hide additional runs from the same player ID.
   Tap a score to play its seed or copy its link. Set or change your nickname
-  at the top of the high scores; a new name applies to future scores.
+  at the top of the high scores. The leaderboard shows your current nickname
+  on existing scores too.
   **Total sets** ranks the top 100 players by their uploaded solved-board history
   across all modes, including Training, hinted solves, replays, and sets found in
   unfinished runs. Each solve counts once; upload retries do not add to the total.
@@ -93,9 +99,9 @@ Leaving the app does not pause the stopwatch.
   Runs of freshly generated seeds are first attempts by construction. For any
   other seed (typed, linked or from the high scores) that this device has not
   started yet, the app asks before the countdown whether it is the player's
-  first time, including on other devices. Finished first attempts are saved
-  to a durable queue and upload automatically once a nickname is set and the
-  app is online; otherwise you can add a nickname later in Offline & sync.
+  first time, including on other devices. Finished ranked attempts are saved
+  to a durable queue and upload automatically when the app is online. Regular
+  sprints and timed runs wait for a nickname, which you can add in Offline & sync.
   The server validates all solutions and allows only one score per player
   (including linked devices) and seed; retries of the same submission are safe. This is an honor system:
   clearing site data or switching devices creates a new identity, and submitted
@@ -193,7 +199,8 @@ retry without duplicate scores or board records. You can keep playing during
 uploads. Offline & sync shows pending counts, a possible offline indication and any rejected
 scores; a rejected score stays saved locally and does not block later runs.
 Unconfigured development builds retain all records locally until a server is
-configured. Board uploads do not require a nickname; public scores do.
+configured. Board history uploads separately. A daily run played privately
+keeps its board history on the device and does not count towards Total sets.
 
 Browser saves use IndexedDB, so growing history no longer fills the small
 `localStorage` quota and prevents new first attempts. Existing local saves,

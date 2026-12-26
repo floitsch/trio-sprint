@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'daily.dart';
 import 'game.dart';
 import 'practice.dart';
 import 'run_history.dart';
@@ -161,6 +162,21 @@ class PlayerData {
         /* Ignore damaged records independently. */
       }
     }
+    var privateCount = 0;
+    for (final raw
+        in preferences.getStringList('private-set-attempts-v1') ?? <String>[]) {
+      try {
+        final json = jsonDecode(raw) as Map<String, dynamic>;
+        final position = (json['historyPosition'] as int) + privateCount;
+        records.insert(
+          position.clamp(0, records.length),
+          PracticeBoard.fromJson(json),
+        );
+        privateCount++;
+      } catch (_) {
+        /* Ignore damaged records independently. */
+      }
+    }
     return records;
   }
 
@@ -206,14 +222,21 @@ class PlayerData {
     return write;
   }
 
-  Future<void> recordPractice(PracticeBoard board) async {
+  Future<void> recordPractice(
+    PracticeBoard board, {
+    bool localOnly = false,
+  }) async {
     await _serialize(() async {
       if (board.source != 'legacy') {
-        final records =
-            preferences.getStringList('set-attempts-v1') ?? <String>[];
-        if (!await preferences.setStringList('set-attempts-v1', [
+        // Keep private attempts outside the upload history, including for older apps.
+        final key = localOnly ? 'private-set-attempts-v1' : 'set-attempts-v1';
+        final records = preferences.getStringList(key) ?? <String>[];
+        if (!await preferences.setStringList(key, [
           ...records,
-          jsonEncode(board.toJson()),
+          jsonEncode({
+            ...board.toJson(),
+            if (localOnly) 'historyPosition': historyLength,
+          }),
         ])) {
           throw StateError('Could not save set statistics.');
         }
@@ -315,6 +338,32 @@ class PlayerData {
       allSavedScores.where((s) => s['status'] == 'pending').length;
   int get rejectedScores =>
       allSavedScores.where((s) => s['status'] == 'rejected').length;
+
+  static bool dailyScoreAwaitsPublication(Map<String, dynamic> score) =>
+      score['status'] == 'pending' &&
+      score['name'] == '' &&
+      score['dailyPublication'] != true &&
+      dailySeedDay(score['seed'] as String?) != null;
+
+  Iterable<Map<String, dynamic>> get scoresReadyToUpload =>
+      allSavedScores.where(
+        (score) =>
+            score['status'] == 'pending' &&
+            !dailyScoreAwaitsPublication(score) &&
+            (score['name'] != '' ||
+                nickname.isNotEmpty ||
+                score['dailyPublication'] == true),
+      );
+
+  Future<void> publishSavedDailyScore(String seed) async {
+    await _serialize(() async {
+      final score = savedScore(seed);
+      if (score == null || !dailyScoreAwaitsPublication(score)) return;
+      await _saveScore({...score, 'dailyPublication': true});
+    });
+    onRecordsChanged?.call();
+  }
+
   Map<String, dynamic>? savedScore(String seed) {
     final raw = preferences.getString('saved-score:$seed');
     return raw == null ? null : jsonDecode(raw) as Map<String, dynamic>;
@@ -325,6 +374,7 @@ class PlayerData {
     required int milliseconds,
     required int mistakes,
     required List<List<int>> solutions,
+    bool publishDaily = false,
   }) async {
     await _serialize(() async {
       // Never replace a first attempt, even while it is waiting for a nickname.
@@ -336,6 +386,7 @@ class PlayerData {
         'milliseconds': milliseconds,
         'mistakes': mistakes,
         'solutions': solutions,
+        if (publishDaily) 'dailyPublication': true,
         'status': 'pending',
       });
     });

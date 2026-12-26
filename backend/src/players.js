@@ -70,6 +70,20 @@ export function publicDeviceLabel(identity) {
     AND (SELECT COUNT(*) FROM player_links WHERE identity = ${identity}) = 1`;
 }
 
+const guestAnimals = [
+  'Badger', 'Beaver', 'Bison', 'Crane', 'Finch', 'Fox', 'Gecko', 'Hare',
+  'Heron', 'Lynx', 'Mole', 'Otter', 'Owl', 'Panda', 'Robin', 'Wren',
+];
+
+export async function dailyGuestName(identity) {
+  const input = new TextEncoder().encode('trio-sprint daily guest:' + identity);
+  const digest = await crypto.subtle.digest('SHA-256', input);
+  const value = new DataView(digest).getUint32(0);
+  const animal = guestAnimals[value % guestAnimals.length];
+  const suffix = Math.floor(value / guestAnimals.length) % 10000;
+  return `Guest ${animal} ${String(suffix).padStart(4, '0')}`;
+}
+
 // Joining at read time keeps original submissions intact. If linked devices
 // submitted the same seed, only their earliest submission remains eligible.
 export const scoreIdentities = `SELECT scores.*, COALESCE(player_links.identity, scores.player) AS identity
@@ -85,7 +99,7 @@ export function scoreQuery(unique, filteredSeed, mode = 's2') {
     ), ranked AS (
       SELECT *, ROW_NUMBER() OVER (PARTITION BY identity ORDER BY sets DESC, milliseconds, id) AS player_rank
       FROM attempts WHERE attempt_rank = 1
-    ) SELECT COALESCE((${latestPlayerName('ranked.identity')}), name) AS name,
+    ) SELECT identity, COALESCE((${latestPlayerName('ranked.identity')}), NULLIF(name, '')) AS name,
       seed, milliseconds, mistakes, sets, (${publicDeviceLabel('ranked.identity')}) AS device
       FROM ranked
       ${unique ? 'WHERE player_rank = 1' : ''} ORDER BY sets DESC, milliseconds, id LIMIT 100`;

@@ -93,6 +93,33 @@ test('daily scores stay on their date leaderboard and cannot replace the first s
   assert.ok(sprints.scores.every(row => row.seed.startsWith('s2-')));
 });
 
+test('daily guest scores share an alias across linked devices and take a later nickname', async () => {
+  const first = player();
+  const second = player();
+  const seed = 'd1-20240302';
+  const next = 'd1-20240303';
+  const read = async day => (await (await fetch(base + '/scores?seed=' + day)).json()).scores;
+  await post('/players/device', {player: first, native: 'android'});
+  const body = {...score(first, seed, 12345), name: ''};
+  const result = await (await post('/scores', body)).json();
+  assert.match(result.guestName, /^Guest [A-Z][a-z]+ \d{4}$/);
+  assert.deepEqual(await (await post('/scores', body)).json(), result);
+  assert.deepEqual(await read(seed), [{
+    name: result.guestName, seed, milliseconds: 12345, mistakes: 0, sets: 5, device: null,
+  }]);
+  assert.equal((await post('/scores', {...score(first, seedFor(0)), name: ''})).status, 400);
+
+  const {code} = await (await post('/players/pairing', {player: first})).json();
+  assert.equal((await post('/players/merge', {player: second, target: code})).status, 200);
+  const nextBody = {...score(second, next, 20000), name: ''};
+  assert.deepEqual(await (await post('/scores', nextBody)).json(), result);
+  assert.equal((await read(next))[0].name, result.guestName);
+
+  assert.equal((await post('/players/name', {player: second, name: 'Swift Otter'})).status, 200);
+  assert.deepEqual((await read(seed)).map(row => [row.name, row.milliseconds]), [['Swift Otter', 12345]]);
+  assert.deepEqual((await read(next)).map(row => [row.name, row.milliseconds]), [['Swift Otter', 20000]]);
+});
+
 class Client {
   constructor(room, id, name) {
     this.messages = [];

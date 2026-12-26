@@ -46,6 +46,23 @@ test('sprint and daily golden runs match every board, including different paths 
   }
 });
 
+test('daily scores are accepted from midnight in the earliest time zone', async () => {
+  const {SeededRun} = await import('../src/game.js');
+  const seed = 'd1-20270101';
+  const run = new SeededRun(seed);
+  const solutions = Array.from({length: 5}, () => {
+    const solution = findSet(run.board);
+    run.pick(solution);
+    return solution;
+  });
+  const score = {player: 'a'.repeat(48), name: 'Flo', seed, milliseconds: 12000,
+    mistakes: 0, solutions};
+  const opens = Date.parse('2026-12-31T10:00:00Z');
+  assert.equal(validateScore(score, opens - 1), false);
+  assert.ok(validateScore(score, opens));
+  assert.ok(validateScore(score, Date.parse('2027-01-03T00:00:00Z')));
+});
+
 test('1000 s2 runs keep unchosen cards in place and remain solvable', async () => {
   const {SeededRun} = await import('../src/game.js');
   for (let i = 0; i < 1000; i++) {

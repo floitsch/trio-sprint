@@ -6,12 +6,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:trio_sprint/data.dart';
 import 'package:trio_sprint/game.dart';
+import 'package:trio_sprint/leaderboard.dart';
 import 'package:trio_sprint/practice.dart';
 import 'package:trio_sprint/profile.dart';
+import 'package:trio_sprint/profile_scores.dart';
 import 'package:trio_sprint/sync.dart';
 import 'package:trio_sprint/sync_screen.dart';
 
 class FakeApi extends OnlineApi {
+  static const guestName = 'Guest Otter 0042';
   bool offline = false;
   bool loseResponse = false;
   final uploadedScores = <String, Map<String, dynamic>>{};
@@ -34,6 +37,21 @@ class FakeApi extends OnlineApi {
     if (offline) throw Exception('No connection');
     if (gate != null && (gatePath == null || gatePath == path)) {
       await gate!.future;
+    }
+    if (path == '/scores' && body == null) {
+      return {
+        'scores': [
+          for (final score in uploadedScores.values)
+            if (query?['seed'] == score['seed'])
+              {
+                ...score,
+                'name':
+                    names[score['player']] ??
+                    (score['name'] == '' ? guestName : score['name']),
+                'sets': (score['solutions'] as List).length,
+              },
+        ],
+      };
     }
     if (path == '/scores') {
       if (rejected.contains(body!['seed'])) {
@@ -67,11 +85,16 @@ class FakeApi extends OnlineApi {
         'quizzes': uploadedQuizScores.length,
         'solved': attempts.length,
       };
+    } else if (path == '/players/scores') {
+      return {'scores': uploadedScores.values.toList(), 'next': null};
     } else {
       throw StateError('Unexpected request: $path');
     }
     if (loseResponse) throw TimeoutException('Response lost after saving');
-    return {'ok': true};
+    return {
+      'ok': true,
+      if (path == '/scores' && body['name'] == '') 'guestName': guestName,
+    };
   }
 }
 
@@ -79,7 +102,11 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  Future<void> saveRun(PlayerData player, String seed) async {
+  Future<void> saveRun(
+    PlayerData player,
+    String seed, {
+    bool publishDaily = false,
+  }) async {
     final game = SetGame(seed: seed);
     final solutions = <List<int>>[];
     for (var i = 0; i < 5; i++) {
@@ -103,8 +130,81 @@ void main() {
       milliseconds: 10000,
       mistakes: 0,
       solutions: solutions,
+      publishDaily: publishDaily,
     );
   }
+
+  testWidgets(
+    'a ranked daily publishes as a guest and the open board refreshes on upload and rename',
+    (tester) async {
+      const seed = 'd1-20240229';
+      final player = await PlayerData.load();
+      final api = FakeApi()..offline = true;
+      final sync = SyncService(player, api: api);
+      await saveRun(player, seed, publishDaily: true);
+      await sync.sync();
+      expect(api.uploadedScores, isEmpty);
+      expect(player.savedScore(seed)?['status'], 'pending');
+      api.offline = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: LeaderboardScreen(player: player, sync: sync, seed: seed),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('No scores yet. Set the first time!'), findsOneWidget);
+
+      await sync.sync();
+      await tester.pumpAndSettle();
+      expect(find.text(FakeApi.guestName), findsOneWidget);
+      expect(player.savedScore(seed)?['guestName'], FakeApi.guestName);
+      expect(player.nickname, isEmpty);
+      expect(api.uploadedScores[seed]?['name'], '');
+      expect(
+        api.uploadedScores[seed]?.containsKey('dailyPublication'),
+        isFalse,
+      );
+
+      await player.setNickname('Swift Otter');
+      await sync.sync();
+      await tester.pumpAndSettle();
+      expect(find.text(FakeApi.guestName), findsNothing);
+      expect(find.text('Swift Otter'), findsOneWidget);
+      expect(api.uploadedScores.keys, [seed]);
+      await tester.pumpWidget(const SizedBox());
+      sync.dispose();
+    },
+  );
+
+  testWidgets(
+    'older unnamed daily scores publish only when selected in My scores',
+    (tester) async {
+      const selected = 'd1-20240228';
+      const other = 'd1-20240229';
+      final player = await PlayerData.load();
+      final api = FakeApi();
+      final sync = SyncService(player, api: api);
+      await saveRun(player, selected);
+      await saveRun(player, other);
+      await player.setNickname('Swift Otter');
+      await sync.sync();
+      expect(api.uploadedScores, isEmpty);
+
+      await tester.pumpWidget(
+        MaterialApp(home: ProfileScoresScreen(sync: sync)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Publish score'), findsNWidgets(2));
+      await tester.tap(find.text('Publish score').first);
+      await tester.pumpAndSettle();
+      expect(api.uploadedScores.keys, [selected]);
+      expect(api.uploadedScores[selected]?['name'], 'Swift Otter');
+      expect(find.text('Publish score'), findsOneWidget);
+      expect(player.savedScore(other)?['status'], 'pending');
+      await tester.pumpWidget(const SizedBox());
+      sync.dispose();
+    },
+  );
 
   test('recognition scores and personal bests survive reopen, wait for a nickname and retry lost acknowledgements', () async {
     final player = await PlayerData.load();

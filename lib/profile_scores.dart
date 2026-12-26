@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 
 import 'daily.dart';
+import 'data.dart';
 import 'game.dart';
 import 'quiz_leaderboard.dart';
 import 'statistics.dart';
@@ -19,6 +20,7 @@ class _ProfileScoresScreenState extends State<ProfileScoresScreen> {
   bool quiz = false;
   bool loading = false;
   bool failed = false;
+  bool publishing = false;
   int? next;
   final uploaded = <Map<String, dynamic>>[];
 
@@ -55,6 +57,55 @@ class _ProfileScoresScreenState extends State<ProfileScoresScreen> {
     } finally {
       if (mounted && selected == quiz) setState(() => loading = false);
     }
+  }
+
+  Future<void> publish(String seed) async {
+    setState(() => publishing = true);
+    try {
+      await widget.sync.player.publishSavedDailyScore(seed);
+      await widget.sync.sync();
+      if (mounted &&
+          widget.sync.player.savedScore(seed)?['status'] == 'synced') {
+        uploaded.clear();
+        next = null;
+        await load();
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not save your choice. Try again.'),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => publishing = false);
+    }
+  }
+
+  Widget savedScoreTile(Map<String, dynamic> row) {
+    if (PlayerData.dailyScoreAwaitsPublication(row)) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          scoreTile(row, status: 'Private on this device'),
+          TextButton(
+            onPressed: loading || publishing
+                ? null
+                : () => publish(row['seed'] as String),
+            child: const Text('Publish score'),
+          ),
+        ],
+      );
+    }
+    return scoreTile(
+      row,
+      status: switch (row['status']) {
+        'pending' => 'Waiting to upload',
+        'rejected' => 'Could not upload',
+        _ => null,
+      },
+    );
   }
 
   Widget scoreTile(Map<String, dynamic> row, {String? status}) {
@@ -94,7 +145,7 @@ class _ProfileScoresScreenState extends State<ProfileScoresScreen> {
         if (widget.sync.api.configured)
           IconButton(
             tooltip: 'Refresh my scores',
-            onPressed: loading
+            onPressed: loading || publishing
                 ? null
                 : () {
                     uploaded.clear();
@@ -126,7 +177,7 @@ class _ProfileScoresScreenState extends State<ProfileScoresScreen> {
                     ButtonSegment(value: true, label: Text('Yes / No')),
                   ],
                   selected: {quiz},
-                  onSelectionChanged: loading
+                  onSelectionChanged: loading || publishing
                       ? null
                       : (values) {
                           setState(() {
@@ -142,15 +193,7 @@ class _ProfileScoresScreenState extends State<ProfileScoresScreen> {
                     padding: EdgeInsets.only(top: 16),
                     child: Text('Saved on this device'),
                   ),
-                  for (final row in local)
-                    scoreTile(
-                      row,
-                      status: switch (row['status']) {
-                        'pending' => 'Waiting to upload',
-                        'rejected' => 'Could not upload',
-                        _ => null,
-                      },
-                    ),
+                  for (final row in local) savedScoreTile(row),
                 ],
                 if (uploaded.isNotEmpty) ...[
                   const Padding(
@@ -167,7 +210,7 @@ class _ProfileScoresScreenState extends State<ProfileScoresScreen> {
                       'Could not load online scores. Try again',
                     ),
                   )
-                else if (next != null && !loading)
+                else if (next != null && !loading && !publishing)
                   TextButton(
                     onPressed: load,
                     child: const Text('Show more scores'),

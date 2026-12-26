@@ -21,7 +21,7 @@ export const totalSetsQuery = `WITH totals AS (
   ), names AS (
     SELECT player, name, updated_at, 1 AS priority FROM player_names
     UNION ALL
-    SELECT player, name, created_at AS updated_at, 0 AS priority FROM scores
+    SELECT player, name, created_at AS updated_at, 0 AS priority FROM scores WHERE name <> ''
   ), ranked_names AS (
     SELECT COALESCE(links.identity, names.player) AS identity, name,
       ROW_NUMBER() OVER (

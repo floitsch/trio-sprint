@@ -41,6 +41,7 @@ void main() {
       );
       final watch = ControlledStopwatch();
       final seed = todayDailySeed();
+      expect(seed, dailySeed(DateTime.now()));
       final day = dayLabel(dailySeedDay(seed)!);
       await tester.pumpWidget(
         MaterialApp(
@@ -52,7 +53,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Daily challenge'), findsOneWidget);
-      expect(find.text('$day UTC · Five sets'), findsOneWidget);
+      expect(find.text('$day · Five sets'), findsOneWidget);
       await tester.tap(find.text('Play today’s challenge'));
       await tester.pumpAndSettle();
       await tester.pump(const Duration(seconds: 2));
@@ -84,7 +85,7 @@ void main() {
         }
       }
       final player = await PlayerData.load();
-      expect(player.savedScore(seed), isNotNull);
+      expect(player.savedScore(seed)?['dailyPublication'], isTrue);
       expect(player.best, 99000);
       expect(player.mode, RunMode.oneMinute);
       String? copied;
@@ -126,6 +127,49 @@ void main() {
     },
   );
 
+  testWidgets('a private daily keeps its run and boards local', (tester) async {
+    final seed = todayDailySeed();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: GameScreen(launchUri: Uri.parse(shareLink('seed', seed))),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Play privately'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.textContaining('Private run'), findsOneWidget);
+
+    for (var round = 0; round < 5; round++) {
+      final cards = tester
+          .widgetList<CardView>(find.byType(CardView))
+          .map((view) => view.card)
+          .toList();
+      for (final card in findSet(cards)!) {
+        await tester.tap(find.byKey(ValueKey('card-${card.id}')));
+        await tester.pump();
+      }
+    }
+    expect(
+      find.text('Your time and boards stay on this device.'),
+      findsOneWidget,
+    );
+    final player = await PlayerData.load();
+    expect(player.savedScore(seed), isNull);
+    expect(player.pendingAttempts, 0);
+    expect(player.attemptsHistory, hasLength(5));
+    expect(player.runHistory.single.completed, isTrue);
+    expect(await player.claimSeed(seed), isFalse);
+
+    await tester.pump(const Duration(seconds: 2));
+    await tester.ensureVisible(find.text('Replay daily (practice)'));
+    await tester.tap(find.text('Replay daily (practice)'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.textContaining('Private run'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('an archived daily link opens its own date as practice', (
     tester,
   ) async {
@@ -137,7 +181,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Daily challenge'), findsOneWidget);
-    expect(find.text('2024-02-29 UTC · Five sets'), findsOneWidget);
+    expect(find.text('2024-02-29 · Five sets'), findsOneWidget);
     expect(find.text('Play today’s challenge'), findsNothing);
     await tester.tap(find.text('Play as practice'));
     await tester.pumpAndSettle();

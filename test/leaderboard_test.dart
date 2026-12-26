@@ -90,7 +90,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('2024-02-29 UTC'), findsOneWidget);
+    expect(find.text('2024-02-29'), findsOneWidget);
     expect(api.queries.last['seed'], 'd1-20240229');
     await tester.drag(find.text('Sprinter'), const Offset(-150, 0));
     await tester.pumpAndSettle();

@@ -82,6 +82,7 @@ class _GameScreenState extends State<GameScreen> {
   bool starting = false;
   int runGeneration = 0;
   bool eligible = false;
+  bool privateDailyRun = false;
   bool attemptStorageFailed = false;
   SyncService? syncService;
   Map<String, dynamic>? get currentSavedScore =>
@@ -218,6 +219,7 @@ class _GameScreenState extends State<GameScreen> {
             recordedAt: DateTime.now().millisecondsSinceEpoch,
             runId: runId,
           ),
+          localOnly: privateDailyRun,
         )
         .catchError((Object error) {
           /* History must not interrupt a sprint. */
@@ -328,7 +330,7 @@ class _GameScreenState extends State<GameScreen> {
     final mistakes =
         '${game.mistakes} ${game.mistakes == 1 ? 'mistake' : 'mistakes'}';
     final scorecard = [
-      '$title${eligible ? '' : ' · Practice'}',
+      '$title${privateDailyRun ? ' · Private' : (eligible ? '' : ' · Practice')}',
       if (game.mode.timed) ...[
         '🎯 ${setCount(game.streak)} · $mistakes',
         if (game.streak > 0) '⏱️ Last set at ${formatTime(lastSet)}',
@@ -398,11 +400,14 @@ class _GameScreenState extends State<GameScreen> {
   }
 
   Future<void> openLeaderboard({String? seed}) async {
-    final chosen = await Navigator.push<String>(
+    await loading;
+    if (!mounted) return;
+    final chosen = await Navigator.push<LeaderboardRun>(
       context,
       MaterialPageRoute(
         builder: (_) => LeaderboardScreen(
           player: player,
+          sync: syncService,
           seed: seed,
           mode: mode,
           quizSeconds: quizSeconds,
@@ -410,7 +415,9 @@ class _GameScreenState extends State<GameScreen> {
         ),
       ),
     );
-    if (chosen != null && mounted) await start(seed: chosen);
+    if (chosen != null && mounted) {
+      await start(seed: chosen.seed, rankedDaily: chosen.rankedDaily);
+    }
   }
 
   Future<void> openRace({String? room}) async {
@@ -443,6 +450,7 @@ class _GameScreenState extends State<GameScreen> {
         milliseconds: milliseconds,
         mistakes: mistakes,
         solutions: solved,
+        publishDaily: dailyRun,
       );
       if (!automatic && player!.nickname.isEmpty && mounted) await askName();
       unawaited(syncService?.sync() ?? Future.value());
@@ -478,6 +486,28 @@ class _GameScreenState extends State<GameScreen> {
     ),
   );
 
+  Future<bool?> chooseDailyPublication() => showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('Daily challenge'),
+      content: const Text(dailyPublicationNotice),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('Play privately'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, true),
+          child: const Text('Play ranked'),
+        ),
+      ],
+    ),
+  );
+
   late final session = RunSession(stopwatch: widget.stopwatch);
   Stopwatch get watch => session.watch;
   ValueNotifier<Duration> get elapsed => session.elapsed;
@@ -497,7 +527,7 @@ class _GameScreenState extends State<GameScreen> {
 
   bool get dailyRun => dailySeedDay(game.seed) != null;
 
-  Future<void> start({String? seed}) async {
+  Future<void> start({String? seed, bool? rankedDaily}) async {
     if (starting || submitting) return;
     starting = true;
     final generation = ++runGeneration;
@@ -524,7 +554,8 @@ class _GameScreenState extends State<GameScreen> {
     // this device already knows it is a replay.
     final generatedHere = seed == null && pendingSeed == null;
     var firstTime = daily ? chosenSeed == today : generatedHere;
-    if (!daily && !firstTime && player != null) {
+    final confirmDaily = daily && firstTime && rankedDaily == null;
+    if ((confirmDaily || !daily && !firstTime) && player != null) {
       var known = false;
       try {
         known = await player!.hasAttempted(chosenSeed);
@@ -533,13 +564,19 @@ class _GameScreenState extends State<GameScreen> {
       }
       if (!mounted || generation != runGeneration) return;
       if (!known) {
-        final answer = await confirmFirstAttempt(chosenSeed);
+        final answer = await (confirmDaily
+            ? chooseDailyPublication()
+            : confirmFirstAttempt(chosenSeed));
         if (!mounted || generation != runGeneration) return;
         if (answer == null) {
           starting = false;
           return;
         }
-        firstTime = answer;
+        if (confirmDaily) {
+          rankedDaily = answer;
+        } else {
+          firstTime = answer;
+        }
       }
     }
     pendingSeed = null;
@@ -558,7 +595,8 @@ class _GameScreenState extends State<GameScreen> {
     }
     if (!mounted || generation != runGeneration) return;
     starting = false;
-    eligible = firstAttempt;
+    privateDailyRun = daily && rankedDaily == false;
+    eligible = firstAttempt && !privateDailyRun;
     solutions.clear();
     setTimes.clear();
     runBoards.clear();
@@ -933,21 +971,27 @@ class _GameScreenState extends State<GameScreen> {
       if (updateReady) updateNotice(),
       Text('Daily challenge', style: Theme.of(context).textTheme.headlineLarge),
       const SizedBox(height: 8),
-      Text('${dayLabel(day)} UTC · Five sets'),
+      Text('${dayLabel(day)} · Five sets'),
       const SizedBox(height: 16),
       Text(
         isFuture
             ? 'This challenge has not opened yet.'
             : isToday
-            ? 'Everyone plays the same seed. Your first attempt counts.'
+            ? dailyPublicationNotice
             : 'This challenge has ended. You can still play it as practice.',
         textAlign: TextAlign.center,
       ),
       const SizedBox(height: 16),
       if (!isFuture)
         FilledButton(
-          onPressed: () => start(seed: seed),
+          onPressed: () =>
+              start(seed: seed, rankedDaily: isToday ? true : null),
           child: Text(isToday ? 'Play today’s challenge' : 'Play as practice'),
+        ),
+      if (isToday)
+        TextButton(
+          onPressed: () => start(seed: seed, rankedDaily: false),
+          child: const Text('Play privately'),
         ),
       if (!isFuture)
         TextButton(
@@ -1316,7 +1360,9 @@ class _GameScreenState extends State<GameScreen> {
             [
               if (dailyRun) 'Daily challenge',
               if (dailyRun) dayLabel(dailySeedDay(game.seed)!),
-              if (eligible)
+              if (privateDailyRun)
+                'Private run'
+              else if (eligible)
                 'First attempt'
               else if (attemptStorageFailed)
                 'Practice only · storage unavailable'
@@ -1419,7 +1465,7 @@ class _GameScreenState extends State<GameScreen> {
               onPressed: submitting
                   ? null
                   : dailyRun
-                  ? () => start(seed: game.seed)
+                  ? () => start(seed: game.seed, rankedDaily: !privateDailyRun)
                   : start,
               icon: const Icon(Icons.refresh_rounded),
               label: Text(dailyRun ? 'Replay daily (practice)' : 'Play again'),
@@ -1487,7 +1533,8 @@ class _GameScreenState extends State<GameScreen> {
     const SizedBox(height: 4),
     Text(
       dailyRun
-          ? 'Daily challenge · ${dayLabel(dailySeedDay(game.seed)!)}${eligible ? '' : ' · Practice'}'
+          ? 'Daily challenge · ${dayLabel(dailySeedDay(game.seed)!)}'
+                '${privateDailyRun ? ' · Private' : (eligible ? '' : ' · Practice')}'
           : !eligible
           ? 'Practice run'
           : newBest
@@ -1539,7 +1586,9 @@ class _GameScreenState extends State<GameScreen> {
     Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Text(
-        !eligible
+        privateDailyRun
+            ? 'Your time and boards stay on this device.'
+            : !eligible
             ? attemptStorageFailed
                   ? 'Practice only. Device storage is unavailable, so this run cannot enter the leaderboard.'
                   : 'Practice replay. Only your first attempt can enter the leaderboard.'
@@ -1580,7 +1629,15 @@ class _GameScreenState extends State<GameScreen> {
               ),
               child: const Text('Review last unsolved board'),
             ),
-          if (canSubmit &&
+          if (canSubmit && dailyRun && player?.nickname.isEmpty == true)
+            TextButton(onPressed: askName, child: const Text('Set nickname')),
+          if (canSubmit && dailyRun && submission.error != null && !submitting)
+            OutlinedButton(
+              onPressed: () => submitScore(automatic: true),
+              child: const Text('Retry saving score'),
+            ),
+          if (!dailyRun &&
+              canSubmit &&
               !submitted &&
               !submitting &&
               player?.nickname.isEmpty != false &&

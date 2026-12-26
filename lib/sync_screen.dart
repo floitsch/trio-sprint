@@ -1,6 +1,7 @@
 // Copyright (C) 2026 Florian Loitsch.
 import 'package:flutter/material.dart';
 
+import 'data.dart';
 import 'leaderboard.dart';
 import 'sync.dart';
 
@@ -14,6 +15,10 @@ class SyncScreen extends StatelessWidget {
       listenable: sync,
       builder: (context, _) {
         final player = sync.player;
+        final privateDaily = player.savedScores
+            .where(PlayerData.dailyScoreAwaitsPublication)
+            .length;
+        final pending = player.pendingScores - privateDaily;
         return ListView(
           padding: const EdgeInsets.all(20),
           children: [
@@ -38,8 +43,12 @@ class SyncScreen extends StatelessWidget {
             const SizedBox(height: 16),
             ListTile(
               title: const Text('Scores waiting to upload'),
-              trailing: Text('${player.pendingScores}'),
+              trailing: Text('$pending'),
             ),
+            if (privateDaily > 0)
+              const Text(
+                'Publish older daily scores from Profile → My scores.',
+              ),
             ListTile(
               title: const Text('Board attempts waiting to upload'),
               trailing: Text('${player.pendingAttempts}'),
@@ -48,7 +57,7 @@ class SyncScreen extends StatelessWidget {
               const ListTile(title: Text('Nickname update waiting to upload')),
             if (player.nickname.isEmpty) ...[
               const Text(
-                'Add a nickname to publish saved scores and appear in Total sets. Your board history can sync without one.',
+                'Ranked daily scores can upload under a guest name. Add a nickname to publish other scores and appear in Total sets.',
               ),
               TextButton(
                 onPressed: () async {
@@ -67,7 +76,7 @@ class SyncScreen extends StatelessWidget {
               )
             else if (sync.error != null)
               const Text('Uploads are waiting. Retrying automatically.'),
-            if (player.pendingScores == 0 &&
+            if (pending == 0 &&
                 player.pendingAttempts == 0 &&
                 !player.nicknameNeedsSync)
               const Text('Nothing waiting to upload.'),

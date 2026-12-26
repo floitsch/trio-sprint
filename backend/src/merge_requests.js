@@ -17,7 +17,7 @@ const nameLookup = `WITH matches AS (
 
 const accountName = identity => `COALESCE((${latestPlayerName(identity)}),
   (SELECT name FROM scores
-    WHERE player IN (SELECT player FROM player_links WHERE identity = ${identity})
+    WHERE name <> '' AND player IN (SELECT player FROM player_links WHERE identity = ${identity})
     ORDER BY id DESC LIMIT 1),
   (SELECT name FROM quiz_scores
     WHERE player IN (SELECT player FROM player_links WHERE identity = ${identity})

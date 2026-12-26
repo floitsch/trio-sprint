@@ -46,12 +46,20 @@ String runScoreSyncStatus({
   SyncService? sync,
 }) {
   if (saved['status'] == 'synced') {
+    if (saved['guestName'] case final String guestName) {
+      final name = player.nickname.isNotEmpty && !player.nicknameNeedsSync
+          ? player.nickname
+          : guestName;
+      return 'Score published as $name.';
+    }
     return 'Score submitted as ${saved['name']}.';
   }
   if (saved['status'] == 'rejected') {
     return 'Score not accepted: ${saved['error']}';
   }
-  if ((saved['name'] as String? ?? '').isEmpty && player.nickname.isEmpty) {
+  if (saved['dailyPublication'] != true &&
+      (saved['name'] as String? ?? '').isEmpty &&
+      player.nickname.isEmpty) {
     return 'Saved on this device. Add a nickname to publish your score.';
   }
   if (sync != null && !sync.api.configured) {

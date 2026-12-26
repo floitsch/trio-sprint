@@ -6,6 +6,7 @@ import 'quiz_leaderboard.dart';
 import 'devices.dart';
 import 'game.dart';
 import 'run_ui.dart';
+import 'sync.dart';
 
 /// Asks for a nickname and stores it. Returns false if cancelled.
 Future<bool> editNickname(BuildContext context, PlayerData player) async {
@@ -45,7 +46,9 @@ Future<bool> editNickname(BuildContext context, PlayerData player) async {
   return true;
 }
 
-/// The leaderboard pops with a seed when the player chooses to run it.
+typedef LeaderboardRun = ({String seed, bool? rankedDaily});
+
+/// The leaderboard pops with the run the player chose.
 class LeaderboardScreen extends StatefulWidget {
   const LeaderboardScreen({
     super.key,
@@ -53,12 +56,14 @@ class LeaderboardScreen extends StatefulWidget {
     this.seed,
     this.mode = RunMode.sprint,
     this.api,
+    this.sync,
     this.quizSeconds = 30,
     this.quizDifficult = false,
   });
   final PlayerData? player;
   final String? seed;
   final OnlineApi? api;
+  final SyncService? sync;
   final int quizSeconds;
   final bool quizDifficult;
 
@@ -72,10 +77,43 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
   late bool unique = widget.player?.unique ?? true;
   late String? seed = widget.seed;
   late RunMode mode = seed == null ? widget.mode : RunMode.of(seed!);
-  late final OnlineApi api = widget.api ?? OnlineApi();
+  late final OnlineApi api = widget.api ?? widget.sync?.api ?? OnlineApi();
   bool showTotalSets = false;
   Future<List<SetTotalScore>>? totals;
   Future<List<Score>>? scores;
+  late int leaderboardRevision;
+
+  @override
+  void initState() {
+    super.initState();
+    leaderboardRevision = widget.sync?.leaderboardRevision ?? 0;
+    widget.sync?.addListener(refreshAfterSync);
+  }
+
+  @override
+  void didUpdateWidget(LeaderboardScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.sync == widget.sync) return;
+    oldWidget.sync?.removeListener(refreshAfterSync);
+    leaderboardRevision = widget.sync?.leaderboardRevision ?? 0;
+    widget.sync?.addListener(refreshAfterSync);
+    scores = null;
+    totals = null;
+  }
+
+  @override
+  void dispose() {
+    widget.sync?.removeListener(refreshAfterSync);
+    super.dispose();
+  }
+
+  void refreshAfterSync() {
+    final revision = widget.sync!.leaderboardRevision;
+    if (revision == leaderboardRevision) return;
+    leaderboardRevision = revision;
+    refresh();
+  }
+
   Future<List<Score>> load() =>
       api.scores(unique: unique, mode: mode, seed: seed);
   void refresh() => setState(() {
@@ -99,26 +137,41 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
 
   DateTime? get dailyDay => dailySeedDay(seed);
 
+  void playToday({required bool ranked}) {
+    final today = todayDailySeed();
+    if (seed == today) {
+      Navigator.pop<LeaderboardRun>(context, (
+        seed: today,
+        rankedDaily: ranked,
+      ));
+    } else {
+      seed = today;
+      refresh();
+    }
+  }
+
   double dailyDrag = 0;
 
   void moveDailyDay(int offset) {
     final day = dailyDay;
     if (day == null) return;
     final next = day.add(Duration(days: offset));
-    if (next.year < 1 || next.isAfter(DateTime.now().toUtc())) return;
-    seed = dailySeed(next);
+    final nextSeed = dailySeed(next);
+    if (next.year < 1 || nextSeed.compareTo(todayDailySeed()) > 0) return;
+    seed = nextSeed;
     refresh();
   }
 
   Future<void> chooseDailyDay(DateTime initial) async {
-    final now = DateTime.now().toUtc();
+    final today = DateUtils.dateOnly(DateTime.now());
+    final initialDate = DateTime(initial.year, initial.month, initial.day);
     final selected = await showDatePicker(
       context: context,
-      initialDate: initial.isAfter(now) ? now : initial,
-      currentDate: now,
+      initialDate: initialDate.isAfter(today) ? today : initialDate,
+      currentDate: today,
       firstDate: DateTime(1),
-      lastDate: DateTime(now.year, now.month, now.day),
-      helpText: 'Daily high scores (UTC)',
+      lastDate: today,
+      helpText: 'Daily high scores',
     );
     if (!mounted || selected == null) return;
     seed = dailySeed(selected);
@@ -195,7 +248,10 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
     );
     if (!mounted) return;
     if (action == 'play') {
-      Navigator.pop(context, rowSeed);
+      Navigator.pop<LeaderboardRun>(context, (
+        seed: rowSeed,
+        rankedDaily: null,
+      ));
     } else if (action == 'copy') {
       await copyRunSeedLink(context, rowSeed);
     }
@@ -358,7 +414,7 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                                 Icons.calendar_today_outlined,
                                 size: 18,
                               ),
-                              label: Text('${dayLabel(day)} UTC'),
+                              label: Text(dayLabel(day)),
                             ),
                             IconButton(
                               tooltip: 'Next day',
@@ -377,23 +433,35 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                           ],
                         ),
                         const Text(
-                          'Five sets · First attempt ranked · Resets at midnight UTC',
+                          'Five sets · First attempt ranked · Resets at local midnight',
                           textAlign: TextAlign.center,
                         ),
-                        if (seed == todayDailySeed())
-                          FilledButton(
-                            onPressed: () {
-                              final today = todayDailySeed();
-                              if (seed == today) {
-                                Navigator.pop(context, seed);
-                              } else {
-                                seed = today;
-                                refresh();
-                              }
-                            },
-                            child: const Text('Play today’s challenge'),
-                          )
-                        else
+                        if (seed == todayDailySeed()) ...[
+                          const Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                            child: Text(
+                              dailyPublicationNotice,
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
+                          Wrap(
+                            alignment: WrapAlignment.center,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              FilledButton(
+                                onPressed: () => playToday(ranked: true),
+                                child: const Text('Play today’s challenge'),
+                              ),
+                              TextButton(
+                                onPressed: () => playToday(ranked: false),
+                                child: const Text('Play privately'),
+                              ),
+                            ],
+                          ),
+                        ] else
                           TextButton(
                             onPressed: () {
                               seed = todayDailySeed();

@@ -21,6 +21,7 @@ class SyncService extends ChangeNotifier with WidgetsBindingObserver {
   bool _deviceRegistered = false;
   bool _checkingReviewInbox = false;
   int? pendingMergeReviews;
+  int leaderboardRevision = 0;
   String? error;
   bool probablyOffline = false;
   bool get offlineReady => platform.offlineReady();
@@ -90,16 +91,10 @@ class SyncService extends ChangeNotifier with WidgetsBindingObserver {
         // Re-read the outbox after every request. A run can finish while a
         // board upload is in flight, and should not wait for the next timer.
         while (!_disposed) {
-          final scores = player.allSavedScores.where(
-            (score) =>
-                score['status'] == 'pending' &&
-                ((score['name'] as String).isNotEmpty ||
-                    player.nickname.isNotEmpty),
-          );
-          if (scores.isNotEmpty) {
-            final score = Map<String, dynamic>.from(scores.first);
-            if ((score['name'] as String).isEmpty) {
-              if (player.nickname.isEmpty) continue;
+          final nextScore = player.scoresReadyToUpload.firstOrNull;
+          if (nextScore != null) {
+            final score = Map<String, dynamic>.from(nextScore);
+            if (score['name'] == '' && player.nickname.isNotEmpty) {
               score['name'] = player.nickname;
               // Freeze the submitted nickname before the first network attempt.
               await player.updateSavedScore(score);
@@ -107,15 +102,20 @@ class SyncService extends ChangeNotifier with WidgetsBindingObserver {
             final body = Map<String, dynamic>.from(score)
               ..remove('status')
               ..remove('error')
+              ..remove('dailyPublication')
               ..remove('game');
             try {
-              await api.request(
+              final result = await api.request(
                 score['game'] == 'quiz' ? '/quiz-scores' : '/scores',
                 body: body,
               );
               probablyOffline = false;
               score['status'] = 'synced';
+              if (result['guestName'] case final String name) {
+                score['guestName'] = name;
+              }
               await player.updateSavedScore(score);
+              leaderboardRevision++;
               if (!_disposed) notifyListeners();
             } on ApiException catch (failure) {
               probablyOffline = false;
@@ -146,6 +146,8 @@ class SyncService extends ChangeNotifier with WidgetsBindingObserver {
             );
             probablyOffline = false;
             await player.acknowledgeNickname(name);
+            leaderboardRevision++;
+            if (!_disposed) notifyListeners();
             continue;
           }
           final batch = player.attemptBatch();

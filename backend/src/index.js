@@ -9,7 +9,7 @@ import { findMergeCandidates, mergeRequests, pendingMerges, requestMerge, review
 import { readReviewInbox } from './review_inbox.js';
 import { adminHeaders, adminPage, adminScript, authorizedAdmin } from './merge_admin.js';
 import { deviceLabel, seeDevice, profile, profileName, profileScores } from './profiles.js';
-import { registerDevice, deviceCount, pairingCode, linkDevices, scoreQuery, insertScoreQuery, existingScoreQuery } from './players.js';
+import { registerDevice, deviceCount, pairingCode, linkDevices, scoreQuery, insertScoreQuery, existingScoreQuery, dailyGuestName } from './players.js';
 
 const headers = {
   'Access-Control-Allow-Origin': '*',
@@ -139,7 +139,9 @@ export default {
         if (!['s2', '1m', '3m'].includes(mode)) return json({ error: 'Invalid mode' }, 400);
         const statement = env.DB.prepare(scoreQuery(unique, !!seed, mode));
         const { results } = await (seed ? statement.bind(seed) : statement).all();
-        return json({ scores: results });
+        const scores = await Promise.all(results.map(async ({identity, ...score}) =>
+          score.name === null ? {...score, name: await dailyGuestName(identity), device: null} : score));
+        return json({ scores });
       }
       if (url.pathname === '/scores' && request.method === 'POST') {
         const body = await readJson(request);
@@ -155,6 +157,11 @@ export default {
           if (!previous || previous.milliseconds !== body.milliseconds || previous.mistakes !== body.mistakes ||
               previous.sets !== sets)
             return json({ error: 'This player has already submitted this seed. Replays are practice.' }, 409);
+        }
+        if (body.name === '') {
+          const link = await env.DB.prepare('SELECT identity FROM player_links WHERE player = ?')
+            .bind(body.player).first();
+          return json({ok: true, guestName: await dailyGuestName(link?.identity ?? body.player)});
         }
         return json({ ok: true });
       }
